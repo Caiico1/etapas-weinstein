@@ -210,6 +210,9 @@ protección) y te dice:
 Al final de la pantalla. Traduce todo a una decisión con un sello:
 
 - **compensa** (verde): de media gana a guardar los tokens y a la referencia sin riesgo.
+- **espera: lejos de la media de 20** (amarillo): los números salen bien, pero el precio está a 2 ATR o más de su
+  SMA20 (semanal hasta 14 días, mensual a partir de ahí) y ahí no se abre ni se reajusta. Te dice entre qué precios
+  se podría abrir. Las cifras de los escenarios no cambian por esto: salen igual cerca que lejos de la media.
 - **no compensa** (rojo): no lo hace.
 
 Y tres listas: **✅ qué haría**, **⛔ qué no recomiendo** y **🔧 para intentar mejorarlo**.
@@ -675,6 +678,9 @@ y USDT es 0: no sirven para pedir prestado.
 te liquidan.
 
 **Media.** El promedio de todos los escenarios, incluidos los malos. **La cifra para decidir.**
+
+**Media de 20 (SMA20).** El precio medio de las últimas 20 velas. La distancia se mide en ATR (lo que suele moverse
+una vela): menos de 1, cerca; de 1 a 2, a media distancia; 2 o más, lejos (esperar).
 
 **Mediana (P50).** El caso típico: la mitad de los escenarios salen mejor y la otra mitad peor.
 

@@ -78,6 +78,7 @@ def test_run_incluye_la_cobertura_con_perpetuo(monkeypatch):
     monkeypatch.setattr(S, "referencia_sin_riesgo", lambda chain: None)
     monkeypatch.setattr(S, "calibracion_pool", lambda *a, **k: None)
     monkeypatch.setattr(S, "etapa_del_par", lambda pool, dias: None)
+    monkeypatch.setattr(S, "timing_del_par", lambda pool, dias, precio=None: None)
     monkeypatch.setattr(S, "aave_hoy", lambda pool: dict(AV))
     monkeypatch.setattr(P, "funding", lambda sym: _f(0.0001, desde=str(h.hour_now - pd.Timedelta(days=120))))
     d = S.run("x", "base", ["±10%"], dias=14, escenarios=200, h=h)

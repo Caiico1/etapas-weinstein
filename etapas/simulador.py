@@ -19,7 +19,8 @@ L × fee_growth en las horas en rango (la mitad si entra o sale dentro de la hor
 propia liquidez frente a la activa del pool, y se valora al final del plazo.
 
 Límites: supone que el futuro se parece al pasado reciente (volatilidad, volumen y liquidez del
-pool); no modela MEV/JIT ni cambios bruscos de comisiones o de liquidez; con rangos muy estrechos
+pool); sus cifras no distinguen entre abrir cerca o lejos de la media de 20 (`timing_del_par` la mide aparte y,
+a 2 ATR o más, el veredicto «favorable» pasa a «vigilar»); no modela MEV/JIT ni cambios bruscos de comisiones o de liquidez; con rangos muy estrechos
 el reparto horario sobrestima. Es un análisis de escenarios, no una predicción.
 
     python -m etapas.simulador "WETH/USDC 0.05%" --red base --capital 5000 --dias 30 --rangos 1500-1900,±10%,-5/+15
@@ -854,6 +855,64 @@ def marco_para(dias: int) -> str:
     return "1w" if dias <= 14 else "1M"
 
 
+def _analisis_par(pool: dict):
+    """(base, cotización, análisis o la excepción) del par; None si son dos estables. Se guarda una hora."""
+    from .analysis import analyze_symbol
+    from .data import canonical_pair, fetch_pair_candles
+    asset, quote = par_de(pool)
+    if asset.upper() in {s.upper() for s in B._STABLE}:
+        return None
+    base, quote = canonical_pair(asset, "USDC" if quote == "USD" else quote)
+    serie = {"XAUT": "PAXG"}.get(base, base)
+    key = (base, quote, pd.Timestamp.now().floor("h"))
+    if key not in _ETAPA_CACHE:
+        try:
+            _ETAPA_CACHE[key] = analyze_symbol(base, fetch=lambda t, cfg: fetch_pair_candles(serie, quote, cfg))
+        except Exception as e:                                   # noqa: BLE001 (la etapa es un complemento)
+            return base, quote, e
+    return base, quote, _ETAPA_CACHE[key]
+
+
+# Diferencia máxima entre el precio del pool y el de las velas para dar por bueno que son el mismo activo
+# (un token con el símbolo de otro que cotiza en el exchange daría una media de 20 ajena).
+MAX_DIF_PRECIO = 0.05
+MAX_DIAS_VELA = 4                  # un par retirado del exchange (UNI/ETH, may-2026) deja velas viejas
+
+
+def timing_del_par(pool: dict, dias: int, precio: float | None = None) -> dict | None:
+    """Distancia del precio a la SMA20 del marco del plazo, con la regla de /pool (`sesamo.py`: desde 2 ATR no
+    se abre). None si el par es de dos estables; zona «sin datos» si no hay velas o no son las de este par."""
+    from . import sesamo as SE
+    from .data import STABLES
+    marco = marco_para(dias)
+    x = _analisis_par(pool)
+    if x is None:
+        return None
+    base, quote, a = x
+    out = {"par": f"{base}/{quote}", "marco": marco, "marco_label": MARCO_LABEL[marco]}
+    if isinstance(a, Exception):
+        return out | {"zona": "sin datos", "motivo": f"no se pudo leer el precio ({type(a).__name__})"}
+    visto = a.last_price
+    d1 = a.timeframes.get("1d")
+    ult = d1.candles.index[-1] if d1 is not None and d1.candles is not None and len(d1.candles) else None
+    if isinstance(ult, pd.Timestamp):
+        ahora = pd.Timestamp.now(tz=ult.tzinfo) if ult.tzinfo else pd.Timestamp.now()
+        if (ahora - ult).days > MAX_DIAS_VELA:
+            return out | {"zona": "sin datos", "motivo": f"{base}/{quote} dejó de cotizar en el exchange el {ult:%d-%m-%Y}"}
+    t = SE.of_result(a.timeframes.get(marco), visto)
+    if t is None:
+        return out | {"zona": "sin datos", "motivo": f"no hay velas suficientes en {MARCO_LABEL[marco]}"}
+    if precio and visto:
+        # el pool puede mostrarse al revés que el exchange (BTC/ETH): vale cualquiera de los dos sentidos
+        lados = [precio] if quote in STABLES else [precio, 1 / precio]
+        if min(abs(visto / x - 1) for x in lados) > MAX_DIF_PRECIO:
+            return out | {"zona": "sin datos", "motivo": f"el precio de {base}/{quote} en el exchange "
+                          f"({_fmt_price(visto)}) no cuadra con el del pool"}
+    lo, hi = SE.exit_band(t)
+    return out | {"zona": t.zone, "abrir": t.can_open, "sma20": t.sma, "precio": t.price, "atr": t.atr,
+                  "dist_atr": t.dist_atr, "dist_pct": t.dist_pct, "banda": [lo, hi], "texto": SE.describe(t)}
+
+
 def etapa_del_par(pool: dict, dias: int) -> dict | None:
     """Etapa del par en el marco del plazo y el paso 1 de la decisión del sistema (`liquidez.verdict`):
     apta / precaución. En el histórico (fase 0, oct-2026, ~8.400 aperturas), en etapa 2 los rangos
@@ -861,24 +920,14 @@ def etapa_del_par(pool: dict, dias: int) -> dict | None:
     perdieron más frente a mantener. None si el par es de dos estables; «sin datos» si no hay velas.
     Se guarda una hora (las velas son diarias como mínimo)."""
     from . import liquidez as LQ
-    from .analysis import analyze_symbol
-    from .data import canonical_pair, fetch_pair_candles
-    asset, quote = par_de(pool)
-    estables = {s.upper() for s in B._STABLE}
-    if asset.upper() in estables:
-        return None
-    quote = "USDC" if quote == "USD" else quote
-    base, quote = canonical_pair(asset, quote)
-    serie = {"XAUT": "PAXG"}.get(base, base)
     marco = marco_para(dias)
-    key = (base, quote, pd.Timestamp.now().floor("h"))
-    if key not in _ETAPA_CACHE:
-        try:
-            _ETAPA_CACHE[key] = analyze_symbol(base, fetch=lambda t, cfg: fetch_pair_candles(serie, quote, cfg))
-        except Exception as e:                                   # noqa: BLE001 (la etapa es un complemento)
-            return {"par": f"{base}/{quote}", "marco": marco, "marco_label": MARCO_LABEL[marco], "nivel": "sin datos",
-                    "motivos": [f"no se pudo leer el precio para la etapa ({type(e).__name__})"]}
-    a = _ETAPA_CACHE[key]
+    x = _analisis_par(pool)
+    if x is None:
+        return None
+    base, quote, a = x
+    if isinstance(a, Exception):
+        return {"par": f"{base}/{quote}", "marco": marco, "marco_label": MARCO_LABEL[marco], "nivel": "sin datos",
+                "motivos": [f"no se pudo leer el precio para la etapa ({type(a).__name__})"]}
     r = a.timeframes.get(marco)
     if r is None:
         return None
@@ -1095,6 +1144,10 @@ def recomendacion(res: dict) -> dict:
     else:
         buenos = [r for r in rs if vm(r) > liston]
 
+    tm = res.get("timing") or {}
+    lejos = tm.get("zona") == "lejos"
+    tm_txt = f"{tm['par']} está {tm['texto']} en el marco {tm['marco_label']}" if tm.get("texto") else ""
+
     if buenos:
         b = max(buenos, key=gana if con_estable else vm)
         perdida_mala = cap - b["valor_final"]["p10"]
@@ -1108,9 +1161,16 @@ def recomendacion(res: dict) -> dict:
                      + (f" y que los {_usd(sr)} sin riesgo de {ref['nombre']}" if ref else "")
                      + f". El resultado total ({_usd(gana(b))}) depende sobre todo del precio de {par_pool}.")
         veredicto = ("favorable", txt_v)
-        hacer.append(f"Abre {b['texto']} ({_fmt_price(b['lo'])}–{_fmt_price(b['hi'])}) solo con dinero que puedas "
+        if lejos:
+            veredicto = ("vigilar", f"Espera: {tm_txt}, y a 2 ATR o más no se abre aunque los números salgan bien. "
+                         + txt_v.replace("tiene sentido", "saldría bien", 1))
+            hacer.append(f"Espera a que {tm['par']} esté entre {_fmt_price(tm['banda'][0])} y "
+                         f"{_fmt_price(tm['banda'][1])} (a menos de 2 ATR de la media de 20 de hoy; se mueve con cada "
+                         "vela) y simula otra vez: las comisiones pueden haber cambiado.")
+        hacer.append(("Si aun así abres, hazlo con " if lejos else "Abre ")
+                     + f"{b['texto']} ({_fmt_price(b['lo'])}–{_fmt_price(b['hi'])}) solo con dinero que puedas "
                      f"permitirte ver caer: en un escenario malo (1 de cada 10) pierdes unos {_usd(perdida_mala, False)}.")
-        hacer.append("Vigílala: apúntala en posiciones.txt para que la rutina te avise si se acerca a un borde, y "
+        hacer.append(("Si la abres, apúntala" if lejos else "Vigílala: apúntala") + " en posiciones.txt para que la rutina te avise si se acerca a un borde, y "
                      "revísala a mitad de plazo con «Mis posiciones».")
         hacer.append(AVISO_FAVORABLE)
     elif not con_estable and any(vm(r) > 0 for r in rs):
@@ -1157,6 +1217,17 @@ def recomendacion(res: dict) -> dict:
         no_hacer.append(f"No tomes las cifras al pie de la letra: fiabilidad {f['nivel']} ({'; '.join(f['motivos'])}).")
     if any(r.get("fuera_hoy") for r in rs):
         no_hacer.append("No abras un rango que ya está fuera hoy pensando que cobrará: no cobra nada hasta que el precio entre.")
+
+    if lejos:
+        no_hacer.append(f"No abras todavía: {tm_txt} (Barrio Sésamo, la misma regla que /pool). En el histórico, desde "
+                        "2 ATR el precio pasó menos ciclos dentro del rango (en semanal, del 84–87 % al 71 %, y 38 % "
+                        "desde 3 ATR). Las cifras del simulador no lo recogen: salen igual cerca que lejos de la media.")
+    elif tm.get("zona") == "sin datos":
+        mejorar.append(f"No he podido medir la distancia a la media de 20 ({tm['motivo']}): míralo en el gráfico antes "
+                       "de abrir.")
+    elif tm_txt and buenos:
+        hacer.append(f"La media de 20 lo permite: {tm_txt}, a menos de 2 ATR. Es una condición para abrir, no una "
+                     "señal de que vaya a ganar.")
 
     et = res.get("etapa") or {}
     if et.get("nivel") == "precaución":
@@ -1225,7 +1296,7 @@ def recomendacion(res: dict) -> dict:
             else:
                 txt += (" Aquí un stop automático apenas mejora el escenario malo o cuesta demasiado de media: "
                         "mejor vigilar y decidir si cierras cuando se salga.")
-        (hacer if buenos else mejorar).append(txt if buenos else "Si aun así abres: " + txt[0].lower() + txt[1:])
+        (hacer if buenos and not lejos else mejorar).append(txt if buenos and not lejos else "Si aun así abres: " + txt[0].lower() + txt[1:])
 
     cb = res.get("cobertura") or {}
     it = next((x for x in cb.get("rangos", []) if x["texto"] == foco), None)
@@ -1583,6 +1654,7 @@ def run(key: str, chain: str | None, rangos: list[str], capital: float = 5000, d
     curva = barrido(h, paths, capital, gas)
     res["mejor_ancho"] = mejor_rango(curva, "media") | {"es_el_mas_ancho": mejor_rango(curva, "media") is curva[-1]}
     res["etapa"] = etapa_del_par(h.pool, dias)
+    res["timing"] = timing_del_par(h.pool, dias, res["precio"])
     res["reajuste"] = comparar_reajustes(h, dias, rgs, capital, gas, ajuste=ajuste)
     res["estres"] = estres(h, dias, rgs, capital, gas, ajuste=ajuste)
     res["salida"] = comparar_salidas(h, dias, rgs, paths, capital, gas, apy=ref["apy"] if ref else 0.0)
@@ -1730,6 +1802,12 @@ def main(argv: list[str] | None = None) -> int:
     if res["sin_riesgo"]:
         s = res["sin_riesgo"]
         print(f"Referencia: {s['nombre']} {s['apy']:.2%} → {_eur(s['valor_final'])} en {res['dias']} días")
+    if t := res.get("timing"):
+        print(f"Media de 20 ({t['par']}, {t['marco_label']}): "
+              + (f"sin datos, {t['motivo']}" if t["zona"] == "sin datos" else t["texto"])
+              + (" → ESPERAR: a 2 ATR o más no se abre" if t["zona"] == "lejos" else ""))
+    if rc := res.get("recomendacion"):
+        print(f"Veredicto: {rc['veredicto']}. {rc['texto']}")
     return 0
 
 

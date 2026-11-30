@@ -24,6 +24,9 @@ solo del pasado):
 Se excluyen los de fiabilidad baja (entre ellos, los de comisiones concentradas en unas pocas horas, ver
 `simulador.MAX_CONCENTRACION`) y, como «datos sospechosos», los que cobrarían > 15 % al mes o cuyo «vs
 mantener» supera el capital.
+
+Cada pool lleva además la distancia a la SMA20 del marco del plazo (`simulador.timing_del_par`, regla de /pool:
+a 2 ATR o más, esperar). No cambia el orden ni la puntuación, que es lo validado.
 """
 from __future__ import annotations
 
@@ -113,6 +116,12 @@ def calcular(dias: int = 30, capital: float = 5000, escenarios: int = 500, todos
         if progreso:
             progreso(i + 1, len(cands))
     filas.sort(key=lambda r: -r["vs_media"])
+    por_id = {(p["chain"], p["pool_id"]): p for p in cands}
+    for r in filas:                                  # solo informa: el orden validado no cambia
+        try:
+            r["timing"] = S.timing_del_par(por_id[r["chain"], r["pool_id"]], dias, r["precio"])
+        except Exception as e:                                   # noqa: BLE001 (sin red no cae el ranking)
+            r["timing"] = {"zona": "sin datos", "motivo": type(e).__name__}
     return {"fecha": time.strftime("%Y-%m-%d %H:%M"), "dias": dias, "capital": capital, "escenarios": escenarios,
             "pools": filas, "excluidos": fuera, "top_validado": TOP_VALIDADO,
             "sin_riesgo": {c: r.get("nombre") for c, r in refs.items()}}
@@ -162,6 +171,16 @@ def lanzar(dias: int = 30, capital: float = 5000) -> bool:
     return True
 
 
+def timing_txt(t: dict | None) -> str:
+    """'SMA20 semanal -2,1 ATR → esperar' ('' si es un par de estables o un ranking de antes)."""
+    if not t:
+        return ""
+    if t["zona"] == "sin datos":
+        return "SMA20 sin datos"
+    return (f"SMA20 {t['marco_label']} {t['dist_atr']:+.1f} ATR".replace(".", ",")
+            + (" → esperar" if t["zona"] == "lejos" else ""))
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dias", type=int, default=30)
@@ -179,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
     for i, p in enumerate(r["pools"][:25], 1):
         print(f"{i:>3}. {p['label']:<22} {p['chain']:<9} {p['ancho']:>6}  vs mantener {p['vs_media']:+8.1f} $  "
               f"valor medio {p['valor_media']:8.0f} $  P10 {p['valor_p10']:8.0f} $  vs sin riesgo {p['vs_sin_riesgo']:+7.0f} $  "
-              f"{p['fiabilidad']}")
+              f"{p['fiabilidad']}  {timing_txt(p.get('timing'))}")
     return 0
 
 

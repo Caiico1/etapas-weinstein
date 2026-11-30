@@ -134,6 +134,7 @@ simulador:
 | **Comisiones, En rango** | Lo que cobra de media y el tiempo dentro. |
 | **Valor final, Escenario malo** | Media y P10 de lo que acabarías teniendo, con el precio incluido. |
 | **vs sin riesgo** | Valor final medio frente a la referencia sin riesgo de su red. |
+| **Media de 20** | Distancia del precio a la SMA20, en ATR (semanal hasta 14 días; mensual a partir de ahí). A 2 ATR o más, esperar, como en `/pool`. Solo informa: no cambia el orden. «Sin datos» si el par no cotiza en el exchange o su precio no cuadra con el del pool. |
 | **Ver en detalle** | Carga ese pool con su mejor ancho arriba, con el stop y las coberturas. |
 
 **Por qué no ordena por lo que ganarás en total.** El resultado total depende sobre todo de hacia dónde va

@@ -63,6 +63,26 @@ def _get_exchange(name: str) -> ccxt.Exchange:
     return _exchanges[name]
 
 
+# Días desde el cierre de la última vela a partir de los que se da el par por parado (retirado o sin cotizar)
+MAX_STALE_DAYS = 4
+
+
+def listed(ex, pair: str) -> bool:
+    """El exchange cotiza el par hoy. Uno retirado (UNI/ETH en Binance, may-2026) sigue en la lista de
+    mercados y devuelve sus velas viejas, pero con `active` a False."""
+    if pair not in ex.markets:
+        return False
+    m = ex.markets[pair] if isinstance(ex.markets, dict) else None
+    return not (isinstance(m, dict) and m.get("active") is False)
+
+
+def _check_fresh(df: pd.DataFrame, timeframe: str, now: pd.Timestamp, pair: str) -> None:
+    """DataError si la última vela cerró hace más de MAX_STALE_DAYS (el precio no es de hoy)."""
+    last = df.index[-1]
+    if now - candle_close_time(last, timeframe) > pd.Timedelta(days=MAX_STALE_DAYS):
+        raise DataError(f"{pair} no tiene velas recientes (la última es del {last:%d-%m-%Y})")
+
+
 def _fetch_rows(ex: ccxt.Exchange, symbol: str, timeframe: str, bars: int) -> list:
     now_ms = ex.milliseconds()
     since = now_ms - bars * _APPROX_MS[timeframe]
@@ -122,9 +142,10 @@ def fetch_candles(symbol: str, cfg: TimeframeConfig, now: pd.Timestamp | None = 
         pair = pattern.format(sym=symbol.upper())
         try:
             ex = _get_exchange(name)
-            if pair not in ex.markets:
-                raise DataError(f"el par {pair} no existe")
+            if not listed(ex, pair):
+                raise DataError(f"el par {pair} no existe o ya no cotiza")
             df, notes = _download(name, ex, pair, cfg)
+            _check_fresh(df, cfg.key, now, pair)
             closed, current = split_closed(df, cfg.key, now)
             if name != SOURCES[0][0]:
                 notes.append(f"Datos de {name} {pair} (fallo en {SOURCES[0][0]})")
@@ -156,9 +177,9 @@ def canonical_pair(base: str, quote: str) -> tuple[str, str]:
             ex = _get_exchange(name)
         except (ccxt.BaseError, OSError):
             continue
-        if f"{base}/{quote}" in ex.markets:
+        if listed(ex, f"{base}/{quote}"):
             return base, quote
-        if f"{quote}/{base}" in ex.markets:
+        if listed(ex, f"{quote}/{base}"):
             return quote, base
     return base, quote
 
@@ -177,10 +198,11 @@ def fetch_pair_candles(base: str, quote: str, cfg: TimeframeConfig,
         try:
             ex = _get_exchange(name)
             options = [(f"{base}/{quote}", False), (f"{quote}/{base}", True)]
-            pair, inverted = next(((p, inv) for p, inv in options if p in ex.markets), (None, None))
+            pair, inverted = next(((p, inv) for p, inv in options if listed(ex, p)), (None, None))
             if pair is None:
-                raise DataError(f"no existe {base}/{quote} ni {quote}/{base}")
+                raise DataError(f"no cotiza {base}/{quote} ni {quote}/{base}")
             df, notes = _download(name, ex, pair, cfg)
+            _check_fresh(df, cfg.key, now, pair)
             if inverted:
                 df = invert_candles(df)
                 notes.append(f"Precio de {base}/{quote} calculado invirtiendo {pair}")

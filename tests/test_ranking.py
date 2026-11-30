@@ -20,6 +20,11 @@ def test_candidatos_quita_poco_tvl_estables_y_anomalos():
 
 
 def test_calcular_ordena_por_vs_mantener_y_excluye(monkeypatch):
+    def timing(pool, dias, precio=None):                      # el primero, lejos; el segundo falla
+        if pool["label"] == "malo":
+            raise OSError("sin red")
+        return {"par": "ETH/USDC", "marco_label": "mensual", "zona": "lejos", "abrir": False, "dist_atr": -2.1}
+    monkeypatch.setattr(S, "timing_del_par", timing)
     monkeypatch.setattr(S, "calibracion_pool", lambda *a, **k: None)
     def W(**k):
         d = _walk(**k)
@@ -32,7 +37,9 @@ def test_calcular_ordena_por_vs_mantener_y_excluye(monkeypatch):
     todos = [_p(k) for k in hs]
     r = R.calcular(30, 5000, 150, todos=todos, cargar=lambda pid, ch: hs[pid])
     assert [p["label"] for p in r["pools"]] == ["bueno", "malo"]
-    assert r["pools"][0]["vs_media"] > r["pools"][1]["vs_media"]
+    assert r["pools"][0]["vs_media"] > r["pools"][1]["vs_media"]          # la media de 20 no cambia el orden
+    assert [R.timing_txt(p["timing"]) for p in r["pools"]] == ["SMA20 mensual -2,1 ATR → esperar", "SMA20 sin datos"]
+    assert R.timing_txt(None) == ""
     exc = {x["label"]: x["excluido"] for x in r["excluidos"]}
     assert "días de histórico" in exc["joven"] and "sospechosos" in exc["raro"]
     json.dumps(r)

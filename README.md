@@ -335,6 +335,14 @@ seguimiento añade la lectura de cierre (lejos = zona de cierre). Calibrado con
 LINK): hasta 2 ATR el rango rinde igual; desde 2 ATR el precio pasa menos tiempo dentro (semanal
 84-87 % → 71 %, 38 % desde 3 ATR) y la pérdida frente a mantener crece (semanal −1,1 % → −3,2 %).
 
+El simulador y el ranking muestran esa distancia (`simulador.timing_del_par`: marco semanal hasta 14 días, mensual a
+partir de ahí) y, a 2 ATR o más, el veredicto «compensa» pasa a «espera». Las cifras de los escenarios y el orden del
+ranking no cambian: son lo validado y no distinguen entre abrir cerca o lejos de la media. Si el precio del exchange no
+cuadra con el del pool (otro token con el mismo símbolo), sale «sin datos».
+
+`etapas/data.py` descarta los pares que el exchange ya no cotiza (`active` a False) o cuya última vela cerró hace más de
+4 días, y pasa a la siguiente fuente: UNI/ETH se retiró de Binance en may-2026 y sus velas viejas se tomaban como de hoy.
+
 ### Seguimiento de una posición abierta
 
 ```bash

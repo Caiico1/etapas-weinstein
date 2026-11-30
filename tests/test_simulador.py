@@ -327,6 +327,60 @@ def test_recomendacion_tiene_en_cuenta_la_etapa():
     assert not any("etapa" in t.lower() for t in r["no_hacer"] + r["mejorar"])
 
 
+def _timing(zona, d):
+    return {"par": "ETH/USDC", "marco": "1w", "marco_label": "semanal", "zona": zona, "abrir": zona != "lejos",
+            "dist_atr": d, "banda": [1662.0, 2770.0], "texto": f"{zona} de la SMA20 (2.216; {d} ATR)"}
+
+
+def test_recomendacion_lejos_de_la_media_de_20_pasa_a_vigilar():
+    base = {"capital": 5000, "dias": 7, "par": "ETH/USDC", "nivel_reciente": 1.0, "escala_vol": 1.0,
+            "sin_riesgo": {"nombre": "USDC en Aave base", "valor_final": 5004},
+            "fiabilidad": {"nivel": "alta", "motivos": []}, "rangos": [_rg_reco("±10%", 5120, 5060, 40, p10=4300)]}
+    r = S.recomendacion(base | {"timing": _timing("lejos", -2.1)})
+    assert r["veredicto"] == "vigilar" and r["texto"].startswith("Espera") and "+40 $" in r["texto"]
+    assert "1.662,00" in r["hacer"][0] and "2.770,00" in r["hacer"][0]
+    assert not any(t.startswith(("Abre", "Vigílala")) for t in r["hacer"])
+    assert any(t.startswith("No abras todavía") for t in r["no_hacer"])
+    for zona, d in (("cerca", 0.3), ("intermedio", -1.4)):
+        r = S.recomendacion(base | {"timing": _timing(zona, d)})
+        assert r["veredicto"] == "favorable" and any(t.startswith("La media de 20 lo permite") for t in r["hacer"])
+        assert not any("No abras todavía" in t for t in r["no_hacer"])
+    r = S.recomendacion(base | {"timing": {"par": "X/USDC", "zona": "sin datos", "motivo": "m"}})
+    assert r["veredicto"] == "favorable" and any("media de 20" in t for t in r["mejorar"])
+    # si los números ya no salen, sigue siendo desfavorable, con el aviso
+    malo = base | {"rangos": [_rg_reco("±10%", 4900, 4900, -60)], "timing": _timing("lejos", -2.1)}
+    r = S.recomendacion(malo)
+    assert r["veredicto"] == "desfavorable" and any(t.startswith("No abras todavía") for t in r["no_hacer"])
+
+
+def test_timing_del_par_mide_el_marco_y_rechaza_otro_activo(monkeypatch):
+    from types import SimpleNamespace as NS
+    df = pd.DataFrame({k: [100.0] * 30 for k in ("open", "close")} | {"high": [105.0] * 30, "low": [95.0] * 30})
+    r = NS(status="ok", candles=df, history=None)
+    def par(precio, quote="USDC"):
+        a = NS(last_price=precio, timeframes={"1w": r, "1M": NS(status="error", candles=None)})
+        monkeypatch.setattr(S, "_analisis_par", lambda pool: ("ETH", quote, a))
+    par(79.0)                                                     # SMA20 100, ATR 10
+    t = S.timing_del_par(POOL, 7, 79.5)
+    assert t["zona"] == "lejos" and not t["abrir"] and t["dist_atr"] == pytest.approx(-2.1)
+    assert t["banda"] == pytest.approx([80, 120]) and t["marco_label"] == "semanal"
+    par(90.0)
+    assert S.timing_del_par(POOL, 7, 90)["zona"] == "intermedio"  # a 1 ATR
+    assert S.timing_del_par(POOL, 30, 90)["zona"] == "sin datos"  # sin velas mensuales
+    assert "no cuadra" in S.timing_del_par(POOL, 7, 45)["motivo"]
+    assert "no cuadra" in S.timing_del_par(POOL, 7, 1 / 90)["motivo"]           # con dólares no vale al revés
+    viejo = df.set_index(pd.date_range("2020-01-01", periods=30, tz="UTC"))
+    a = NS(last_price=79.0, timeframes={"1w": r, "1d": NS(status="ok", candles=viejo)})
+    monkeypatch.setattr(S, "_analisis_par", lambda pool: ("UNI", "ETH", a))
+    assert "dejó de cotizar" in S.timing_del_par(POOL, 7, 79.0)["motivo"]       # par retirado del exchange
+    par(90.0, "BTC")
+    assert S.timing_del_par(POOL, 7, 1 / 90)["zona"] == "intermedio"            # par cruzado mostrado al revés
+    monkeypatch.setattr(S, "_analisis_par", lambda pool: ("X", "USDC", OSError("sin red")))
+    assert S.timing_del_par(POOL, 7)["zona"] == "sin datos"
+    monkeypatch.setattr(S, "_analisis_par", lambda pool: None)
+    assert S.timing_del_par(POOL, 7) is None
+
+
 def test_marco_y_par_de_estables_sin_etapa():
     assert S.marco_para(7) == S.marco_para(14) == "1w" and S.marco_para(30) == S.marco_para(180) == "1M"
     assert S.etapa_del_par({**POOL, "symbol0": "USDC", "symbol1": "USDT"}, 30) is None   # sin red
@@ -337,6 +391,7 @@ def test_run_devuelve_media_y_recomendacion(monkeypatch):
     monkeypatch.setattr(S, "referencia_sin_riesgo", lambda chain: None)
     monkeypatch.setattr(S, "calibracion_pool", lambda *a, **k: None)
     monkeypatch.setattr(S, "etapa_del_par", lambda pool, dias: None)       # sin red
+    monkeypatch.setattr(S, "timing_del_par", lambda pool, dias, precio=None: None)
     monkeypatch.setattr(S, "aave_hoy", lambda pool: dict(AV))               # sin MetaProDB
     d = S.run("x", "base", ["±5%", "±20%"], dias=14, escenarios=200, h=h)
     for r in d["rangos"]:

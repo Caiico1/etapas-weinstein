@@ -10,6 +10,7 @@ def _res(monkeypatch, hora="2026-01-01 00:00:00"):
     monkeypatch.setattr(S, "referencia_sin_riesgo", lambda chain: {"nombre": "USDC", "apy": 0.04, "hora": hora})
     monkeypatch.setattr(S, "calibracion_pool", lambda *a, **k: None)
     monkeypatch.setattr(S, "etapa_del_par", lambda pool, dias: None)
+    monkeypatch.setattr(S, "timing_del_par", lambda pool, dias, precio=None: None)
     monkeypatch.setattr(S, "aave_hoy", lambda pool: dict(AV))
     h = S.features(POOL, _walk(n=24 * 60, g0=1e-20, g1=1e-12))
     res = S.run("x", "base", ["±5%", "±20%"], dias=7, escenarios=200, h=h)
