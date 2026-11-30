@@ -122,9 +122,5 @@
     "ETH/BTC 0.0265741-0.0297531": "dentro",
     "ETH/BTC 0.0241901-0.0313411": "dentro"
   },
-  "oportunidades": {
-    "BTC/USDC 5000 todas": "",
-    "ETH/USDC 5000 todas": "",
-    "BTC/ETH 5000 todas": "Semanal · Uniswap v3 · Ethereum · WBTC/WETH 0,05 %"
-  }
+  "oportunidades": {}
 }
