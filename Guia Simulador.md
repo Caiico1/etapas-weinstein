@@ -1,5 +1,10 @@
 # Guía del Simulador de pools
 
+> **USDT está excluido desde el 30-nov-2026** (no se puede utilizar en España): sus pools no salen en el
+> desplegable, el ranking, «Comparar», la calibración ni el contraste con Revert, y MetaProDB deja de descargarlos
+> (el histórico se conserva). La cobertura con perpetuo usa contratos con margen en **USDC**. Las validaciones
+> anteriores a esa fecha incluyen algunos pools con USDT y perpetuos en USDT. Regla: `etapas/exclusiones.py`.
+
 > **¿Empiezas?** Lee antes la **[Guía de Usuario](Guia%20Usuario%20Simulador.md)**: paso a paso, sin tecnicismos y
 > con un glosario de todos los términos. Esta es la guía de referencia, con el detalle y las validaciones.
 
@@ -825,7 +830,7 @@ Aun así, queda 60 $ por debajo de dejar el dinero en USDC en Aave.
 La alternativa que **sí se puede abrir hoy** (la de Aave no: USDC y USDT tienen LTV 0). En pares
 activo/estable cuyo activo tiene perpetuo en Bybit (ETH, BTC y algunos más), con el capital en la estable:
 
-1. Una parte va al pool y otra, de **margen aislado en USDT**, a un **corto** del activo en el perpetuo por lo
+1. Una parte va al pool y otra, de **margen aislado en USDC**, a un **corto** del activo en el perpetuo por lo
    que el pool tiene en activo al abrir: todo («cubierto del todo») o la mitad.
 2. Si el activo cae, el corto gana y compensa lo que pierde la posición; si sube, el corto pierde y la
    posición, que va soltando activo, no lo compensa.
@@ -864,10 +869,24 @@ funding real de Bybit hora a hora:
 
 (Revalidado el 27-nov-2026 con los datos corregidos; el 25-nov daba sesgo −4 $ y dispersión 565 → 295 $.)
 
+**Con los contratos en USDC (30-nov-2026, los que se usan ahora).** ETHPERP y BTCPERP, margen de mantenimiento 1 %,
+7 pools sin USDT y dos años; cubierto del todo con ±10 %:
+
+| Por 5.000 $ | 30 días | 90 días |
+|---|---|---|
+| Error de la media, sin cubrir / cubierto | −85 / −19 $ | −161 / −47 $ |
+| Real dentro del P10–P90, cubierto | 71 % | 90 % |
+| Dispersión real, sin cubrir → cubierto | 582 → 286 $ | 830 → 397 $ |
+| P10 real, sin cubrir → cubierto | 3.883 → 4.478 $ | 3.532 → 4.246 $ |
+| Liquidaciones, simuladas / reales | 0,9 % / 0 % | 5,5 % / 2,1 % |
+
+Protege igual, pero la media sale algo optimista y la horquilla a 30 días algo estrecha. La tabla anterior y las cifras
+de «para protegerte» de la sección 5 c se midieron con contratos en USDT y más pools: no se han rehecho.
+
 Acierta la media y reduce de verdad el riesgo: la dispersión real baja a la mitad. Las liquidaciones salen
 prudentes y el funding algo optimista (un 20 %, pocos dólares).
 
-**Ojo:** necesita cuenta en el exchange, mover USDT allí y vigilar el margen; si el activo sube mucho, el
+**Ojo:** necesita cuenta en el exchange, mover USDC allí y vigilar el margen; si el activo sube mucho, el
 corto pierde más de lo que gana el pool. El histórico de funding se descarga de la API pública de Bybit y se
 guarda en `out/` (local).
 

@@ -135,7 +135,7 @@ comprobar con `ETAPAS_TEST_RED=1`):
 
 | Activo | Pools |
 |---|---|
-| BTC | Uniswap v3 cbBTC/USDC 0,05 % (Base), WBTC/USDC 0,05 % (Arbitrum), WBTC/USDT 0,05 % (Ethereum) |
+| BTC | Uniswap v3 cbBTC/USDC 0,05 % (Base), WBTC/USDC 0,05 % (Arbitrum) |
 | ETH | Uniswap v3 WETH/USDC 0,05 % y 0,30 % (Base), 0,05 % (Arbitrum) y USDC/WETH 0,05 % (Ethereum) |
 | SOL | Orca SOL/USDC 0,04 % (Solana). En Uniswap solo hay un pool WETH/SOL de ~1 M$ |
 | ADA | ninguno: no está en Uniswap ni en Orca, y Minswap (Cardano) no usa liquidez concentrada |
@@ -221,9 +221,13 @@ de 1 a 3 minutos. Código: `etapas/oportunidad.py`, `etapas/descubrir.py`.
 defecto y tiene un selector para v3. Hay que elegir la versión y la comisión que indica la propuesta:
 v3 y v4 son pools distintos, con su propia liquidez y sus propias comisiones.
 
-**Pares**: activo/estable (ETH, BTC, SOL, LINK, UNI, AAVE, ARB y oro tokenizado PAXG/XAUT con USDC o
-USDT; `USD` = ambas) y
+**Pares**: activo/estable (ETH, BTC, SOL, LINK, UNI, AAVE, ARB y oro tokenizado PAXG/XAUT con
+USDC; `USD` = USDC) y
 activo/activo (ETH/BTC, SOL/ETH...). Acepta `WETH`, `WBTC`, `cbBTC` y la estable delante.
+
+**USDT excluido (30-nov-2026).** No se puede utilizar en España: `etapas/exclusiones.py` lo quita (con USDT0,
+USDT.e y syrupUSDT) de `/pool`, el cribado, las temáticas, los pools de referencia y el simulador. No afecta a los
+precios de Binance ni a leer una posición ya abierta. Pruebas en `tests/test_exclusiones.py`.
 
 **Pools**: solo tokens con dirección verificada on-chain (`TOKENS` en `descubrir.py`), así que un
 token falso con el mismo símbolo nunca entra. Uniswap v3 en Ethereum, Base y Arbitrum (se le
@@ -390,7 +394,7 @@ los criterios; si nunca la hubo, no avisa. El estado se guarda en el historial. 
 `oportunidades.txt` en GitHub relanza la rutina. Código: `etapas/vigilancia.py`.
 
 Otras opciones de `python -m etapas.oportunidad`: `--red base,arbitrum` limita las redes. Oro
-tokenizado: `PAXG/USDC` y `XAUT/USDT` (Ethereum); XAUT se analiza con el histórico de PAXG, porque
+tokenizado: `PAXG/USDC` y `XAUT/USDC` (Ethereum); XAUT se analiza con el histórico de PAXG, porque
 los dos son una onza de oro y XAUT cotiza en Binance solo desde marzo de 2026.
 
 **Aerodrome (Base) no está incluido.** Se midió en oct-2026 para cbBTC/USDC: sin stake paga lo mismo

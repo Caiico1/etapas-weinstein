@@ -42,6 +42,7 @@ from .analysis import AssetResult, TimeframeResult, analyze_symbol
 from .config import DISCLAIMER, LP_QUANTILE, TIMEFRAMES
 from .data import STABLES, DataError, canonical_pair, fetch_candles, fetch_pair_candles
 from .descubrir import discover, supported_symbols
+from .exclusiones import MOTIVO, excluido
 from .indicators import expected_range
 from .liquidez import (CAUTION_STAGES, LEVELS, PoolQuote, amounts_per_liquidity, composition, divergence,
                        lp_range, position_value, quote_pool, verdict)
@@ -224,6 +225,8 @@ def parse_pair(text: str) -> tuple[str, str, list[str]]:
         raise ValueError(f"'{text}' no es un par: escribe dos símbolos, por ejemplo ETH/USDC, o una "
                          f"temática: oro, bitcoin, ether")
     base, quote = (ALIASES.get(x, x) for x in parts)
+    if excluido(base) or excluido(quote):
+        raise ValueError(f"{MOTIVO}. Prueba el mismo par con USDC")
     notes = []
     if base in STABLES and quote not in STABLES:
         base, quote = quote, base

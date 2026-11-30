@@ -804,7 +804,8 @@ def pools_recientes() -> list[dict]:
     finally:
         con.close()
     keys = ("chain", "version", "pool_id", "label", "fee", "tick_spacing", "symbol0", "symbol1", "dec0", "dec1", "tvl")
-    return [dict(zip(keys, r)) for r in rows]
+    from .exclusiones import pool_permitido                       # sin USDT: no se puede utilizar en España
+    return [p for p in (dict(zip(keys, r)) for r in rows) if pool_permitido(p)]
 
 
 def comparar(pool_id: str, chain: str, rango: str = "P10-P90", capital: float = 5000, dias: int = 30,

@@ -1,7 +1,7 @@
 """Cubrir una posición de liquidez con un corto en un perpetuo (Bybit), como alternativa a la cobertura
 con préstamo de Aave (que hoy no se puede abrir: USDC y USDT tienen LTV 0 desde el 29-oct-2026).
 
-Con el capital C en un pool activo/estable: una parte V va al pool y otra, M, de margen aislado en USDT a un
+Con el capital C en un pool activo/estable: una parte V va al pool y otra, M, de margen aislado en USDC a un
 corto del activo por una parte c de lo que el pool tiene en activo al abrir (N = c·s·V). El margen se elige
 para que el corto aguante la mayor subida del activo en un tramo del plazo del histórico (+10 puntos), como
 el HF de Aave: M = N · ((r − 1) + MMR·r), con r = esa subida + 0,1. Así V = C / (1 + c·s·m).
@@ -29,13 +29,14 @@ from . import simulador as S
 
 OUT = Path(__file__).resolve().parent.parent / "out"
 BYBIT = "https://api.bybit.com/v5/market/funding/history"
-TAKER = 0.00055                    # comisión de taker de Bybit en perpetuos USDT
-MMR = 0.005                        # margen de mantenimiento (primer tramo de ETH y BTC)
+TAKER = 0.00055                    # comisión de taker de Bybit en perpetuos
+MMR = 0.01                         # margen de mantenimiento (primer tramo: ETHPERP 1 %, BTCPERP 0,4 %)
 FUNDING_DIAS = 90
 DESDE_MS = 1_727_740_800_000       # 1-oct-2024 (MetaProDB empieza el 17-oct-2024)
-PERPS = {"WETH": "ETHUSDT", "ETH": "ETHUSDT", "WBTC": "BTCUSDT", "CBBTC": "BTCUSDT", "TBTC": "BTCUSDT",
-         "BTC": "BTCUSDT", "SOL": "SOLUSDT", "LINK": "LINKUSDT", "UNI": "UNIUSDT", "AAVE": "AAVEUSDT",
-         "ARB": "ARBUSDT", "OP": "OPUSDT"}
+# Con margen y liquidación en USDC (los «…USDT» piden margen en USDT, excluido: exclusiones.py).
+PERPS = {"WETH": "ETHPERP", "ETH": "ETHPERP", "WBTC": "BTCPERP", "CBBTC": "BTCPERP", "TBTC": "BTCPERP",
+         "BTC": "BTCPERP", "SOL": "SOLPERP", "LINK": "LINKPERP", "UNI": "UNIPERP", "AAVE": "AAVEPERP",
+         "ARB": "ARBPERP", "OP": "OPPERP"}
 
 
 def simbolo(pool: dict) -> tuple[str, bool] | None:

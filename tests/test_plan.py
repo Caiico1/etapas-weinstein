@@ -49,7 +49,7 @@ def test_planes_elige_y_compara_con_la_partida():
     h = _h()
     paths = S.bootstrap(h, 24 * 10, 200, seed=5)
     p = PL.planes(h, 10, paths, 5000, 0.05, apy=0.04, f=_f(0.0001, desde="2024-01-01", dias=900))
-    assert p["perpetuo"] == "ETHUSDT" and p["base"]["ancho"] == 0.10
+    assert p["perpetuo"] == "ETHPERP" and p["base"]["ancho"] == 0.10
     assert {f["cobertura"] for f in p["filas"]} == {0.0, 0.5, 1.0}
     md, pr = p["elegido"]["media"], p["elegido"]["prudente"]
     assert md["valor_media"] == max(f["valor_media"] for f in p["filas"])

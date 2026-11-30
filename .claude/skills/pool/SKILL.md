@@ -1,6 +1,6 @@
 ---
 name: pool
-description: Mejores oportunidades de liquidez concentrada (Uniswap v3, Uniswap v4 y Orca) para un par de criptomonedas. Dado un par como ETH/USDC, BTC/USDT o ETH/BTC y un capital, indica el mejor ciclo (diario, semanal o mensual), el pool concreto (red, DEX, comisión y dirección), el rango exacto de precios ajustado a los ticks del pool, el depósito de cada token, el stop-loss y los escenarios frente a USDC. También sigue una posición ya abierta (comisiones cobradas frente a lo que ha variado). Úsala cuando el usuario pida un pool, un par o una dupla para aportar liquidez, pregunte qué rango poner en Uniswap u Orca, cómo va su posición de liquidez, o escriba /pool. Si no dice qué par mirar, usa /pool-cribado.
+description: Mejores oportunidades de liquidez concentrada (Uniswap v3, Uniswap v4 y Orca) para un par de criptomonedas. Dado un par como ETH/USDC, BTC/USDC o ETH/BTC y un capital, indica el mejor ciclo (diario, semanal o mensual), el pool concreto (red, DEX, comisión y dirección), el rango exacto de precios ajustado a los ticks del pool, el depósito de cada token, el stop-loss y los escenarios frente a USDC. También sigue una posición ya abierta (comisiones cobradas frente a lo que ha variado). Úsala cuando el usuario pida un pool, un par o una dupla para aportar liquidez, pregunte qué rango poner en Uniswap u Orca, cómo va su posición de liquidez, o escriba /pool. Si no dice qué par mirar, usa /pool-cribado.
 ---
 
 # Oportunidades de liquidez concentrada para un par
@@ -76,8 +76,7 @@ ejecutarlo y presentar su resultado **sin cambiar ni inventar ningún número**.
    - Los bloques **Eficiencia** (volumen/TVL > 1; comisiones del pool ≥ 0,1 % diario del TVL) y
      **Riesgo** (protocolo consolidado, respaldo de la estable, tokens custodiados o puenteados) son
      solo avisos: nunca vetan, porque las comisiones reales y el neto ya miden la rentabilidad, y un
-     volumen/TVL alto suele venir de volatilidad. Comenta los ⚠️ de USDT (reservas no solo en efectivo
-     y letras del Tesoro) y de tokens custodiados (WBTC, cbBTC, oro tokenizado) o puenteados.
+     volumen/TVL alto suele venir de volatilidad. Comenta los ⚠️ de tokens custodiados (WBTC, cbBTC, oro tokenizado) o puenteados.
    - Resume en una frase la tabla de combinaciones evaluadas si ayuda a entender la elección. En esa
      tabla, «IL/ciclo» es la pérdida impermanente, «Swap/ciclo» el cambio de tokens esperado al
      reajustar, y Neto/ciclo = Comisiones/ciclo + IL/ciclo − Gas − Swap.
@@ -152,8 +151,8 @@ movidas) y no hay MEV ni deslizamiento. Si el pool no está en MetaProDB, dilo; 
 
 ## Qué cubre
 
-- Pares **activo / estable** (ETH, BTC, SOL, LINK, UNI, AAVE, ARB y oro tokenizado PAXG o XAUT con USDC
-  o USDT; `USD` = ambas) y
+- Pares **activo / estable** (ETH, BTC, SOL, LINK, UNI, AAVE, ARB y oro tokenizado PAXG o XAUT con USDC;
+  `USD` = USDC. **Nunca USDT**: el usuario no puede utilizarlo en España y la herramienta lo excluye) y
   **activo / activo** (ETH/BTC, SOL/ETH, SOL/BTC, LINK/ETH...).
 - **Uniswap v3** y **Uniswap v4** (pools sin hook) en Ethereum, Base y Arbitrum, y **Orca** en
   Solana. El ciclo diario no se propone en Ethereum por el coste del gas.

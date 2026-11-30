@@ -32,6 +32,7 @@ from . import pools as P
 from .config import DISCLAIMER
 from .data import STABLES
 from .descubrir import TOKENS
+from .exclusiones import excluido, par_excluido
 
 LLAMA_URL = "https://yields.llama.fi/pools"
 # Red del proyecto → nombre en DefiLlama
@@ -73,7 +74,7 @@ class Candidate:
 
     @property
     def pair(self) -> str:
-        """Par para /pool: las estables se agrupan en «USD» (así se miran USDC y USDT a la vez)."""
+        """Par para /pool: las estables se agrupan en «USD»."""
         b, q = self.base_asset, self.quote_asset
         if b in STABLES:
             b, q = q, b
@@ -174,7 +175,7 @@ def fetch_candidates(chains: list[str], warnings: list[str]) -> list[Candidate]:
     for item in data:
         if item.get("project") in PROJECTS and item.get("chain") in names and (item.get("tvlUsd") or 0) >= MIN_TVL:
             c = _parse(item, names[item["chain"]])
-            if c:
+            if c and not (par_excluido(c.name) or excluido(c.base_asset) or excluido(c.quote_asset)):
                 out.append(c)
     return out
 

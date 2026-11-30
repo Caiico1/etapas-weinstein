@@ -14,6 +14,7 @@ import struct
 import urllib.error
 
 from . import pools as P
+from .exclusiones import excluido
 from .keccak import keccak256
 from .pools import Pool
 
@@ -66,7 +67,7 @@ TOKENS: dict[str, dict[str, list[tuple[str, str, int]]]] = {
         "USDT": [("USDT", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", 6)],
     },
 }
-# «USD» en el par = cualquier estable
+# «USD» en el par = cualquier estable no excluida (hoy, solo USDC: ver exclusiones.py)
 QUOTE_ALIASES = {"USD": ["USDC", "USDT"]}
 
 
@@ -74,12 +75,12 @@ def tokens_for(chain: str, symbol: str) -> list[tuple[str, str, int]]:
     reg = TOKENS.get(chain, {})
     out = []
     for s in QUOTE_ALIASES.get(symbol.upper(), [symbol.upper()]):
-        out += reg.get(s, [])
+        out += [t for t in reg.get(s, []) if not excluido(s) and not excluido(t[0])]
     return out
 
 
 def supported_symbols() -> list[str]:
-    return sorted({s for reg in TOKENS.values() for s in reg} | set(QUOTE_ALIASES))
+    return sorted({s for reg in TOKENS.values() for s in reg if not excluido(s)} | set(QUOTE_ALIASES))
 
 
 def _addr_word(a: str) -> str:

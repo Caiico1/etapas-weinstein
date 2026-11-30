@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import oportunidad as op
+from .exclusiones import MOTIVO, par_excluido
 
 _LINE = re.compile(r"^(\S+)\s+([0-9][0-9.,]*)\s*(.*)$")
 CHAINS = {"ethereum", "base", "arbitrum", "solana"}
@@ -42,6 +43,9 @@ def load_watches(path: Path) -> tuple[list[Watch], list[str]]:
             if capital <= 0 or any(c not in CHAINS for c in chains):
                 raise ValueError("capital o red")
         except ValueError:
+            if m and par_excluido(m.group(1)):
+                warnings.append(f"{path.name} línea {n}: '{raw}' se ignora: {MOTIVO}")
+                continue
             warnings.append(f"{path.name} línea {n}: '{raw}' no tiene el formato «PAR CAPITAL [redes]» "
                             f"(redes: {', '.join(sorted(CHAINS))}); se ignora")
             continue

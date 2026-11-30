@@ -1,6 +1,6 @@
 ---
 name: pool-liquidez
-description: Liquidez concentrada en Uniswap v3 y v4 para un par (ETH/USDC, BTC/USDT, ETH/BTC...) o una temática (oro tokenizado, bitcoin, ether). Decide en dos pasos —si la etapa permite abrir y si es rentable— y responde abrir, abrir con precaución o vigilar. Da una respuesta corta y el mejor pool (red, versión, comisión, dirección y enlace), el ciclo, el rango mínimo y máximo, el depósito de cada token, el stop-loss y el neto estimado. Incluye las comisiones reales en 24 h, 7 y 30 días, cuántos días aguanta el rango, por qué lado sale y el resultado sin tocar frente a reajustar; con una temática, clasifica todos sus pools por TVL, volumen y APR. También sigue una posición abierta. Úsala cuando el usuario pregunte qué pool es el más rentable, qué rango poner, dónde aportar liquidez con un par o un activo, cuánto depositar, si abrir ahora, si un APR visto en otro sitio es real o cómo va su posición, aunque no diga «pool». Si no dice par ni activo, usa pool-cribado.
+description: Liquidez concentrada en Uniswap v3 y v4 para un par (ETH/USDC, BTC/USDC, ETH/BTC...) o una temática (oro tokenizado, bitcoin, ether). Decide en dos pasos —si la etapa permite abrir y si es rentable— y responde abrir, abrir con precaución o vigilar. Da una respuesta corta y el mejor pool (red, versión, comisión, dirección y enlace), el ciclo, el rango mínimo y máximo, el depósito de cada token, el stop-loss y el neto estimado. Incluye las comisiones reales en 24 h, 7 y 30 días, cuántos días aguanta el rango, por qué lado sale y el resultado sin tocar frente a reajustar; con una temática, clasifica todos sus pools por TVL, volumen y APR. También sigue una posición abierta. Úsala cuando el usuario pregunte qué pool es el más rentable, qué rango poner, dónde aportar liquidez con un par o un activo, cuánto depositar, si abrir ahora, si un APR visto en otro sitio es real o cómo va su posición, aunque no diga «pool». Si no dice par ni activo, usa pool-cribado.
 ---
 
 # Oportunidades de liquidez concentrada para un par
@@ -115,8 +115,7 @@ muestra). Si tú calcularas o redondearas algo por tu cuenta, el usuario perder�
    - Los bloques **Eficiencia** (volumen/TVL > 1; comisiones del pool ≥ 0,1 % diario del TVL) y
      **Riesgo** (protocolo consolidado, respaldo de la estable, tokens custodiados o puenteados) son
      solo avisos: nunca vetan, porque las comisiones reales y el neto ya miden la rentabilidad, y un
-     volumen/TVL alto suele venir de volatilidad. Comenta los ⚠️ de USDT (reservas no solo en efectivo
-     y letras del Tesoro) y de tokens custodiados (WBTC, cbBTC, oro tokenizado).
+     volumen/TVL alto suele venir de volatilidad. Comenta los ⚠️ de tokens custodiados (WBTC, cbBTC, oro tokenizado).
    - Si ayuda a entender la elección, resume en una frase la tabla de combinaciones evaluadas. En esa
      tabla, «IL/ciclo» es la pérdida impermanente (resultado esperado frente a mantener los tokens),
      «Swap/ciclo» el cambio de tokens esperado al reajustar, y
@@ -208,7 +207,10 @@ python -m etapas.backtest "<dirección del pool>" --ancho 10,20 --reajuste nunca
 
 ## Qué cubre
 
-- Pares **activo / estable** (ETH, BTC, LINK, UNI, AAVE y ARB con USDC o USDT; `USD` = ambas) y
+- **Nunca propongas USDT** (ni USDT0, USDT.e o syrupUSDT): el usuario no puede utilizarlo en España. La
+  herramienta ya lo excluye; si pide un par con USDT, dilo y ofrece el mismo par con USDC.
+
+- Pares **activo / estable** (ETH, BTC, LINK, UNI, AAVE y ARB con USDC; `USD` = USDC) y
   **activo / activo** (ETH/BTC, LINK/ETH...). Admite `WETH`, `WBTC`, `cbBTC` y la
   estable delante (`USDC/ETH`).
 - **Oro tokenizado**: XAUt (Tether) y PAXG (Paxos), en Ethereum (no hay tokens de oro verificados en

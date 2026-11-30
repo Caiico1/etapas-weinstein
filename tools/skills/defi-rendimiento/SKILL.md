@@ -107,7 +107,7 @@ de los pools, de comisiones realmente cobradas y de un método validado sobre el
 - **Todavía no calcula** (no lo improvises): la descomposición del resultado en riesgo de mercado
   y pérdida por arbitraje (LVR), el apalancamiento ni E-Mode con sus categorías reales. Si lo pide,
   explica el concepto y di que la habilidad aún no da esas cifras.
-- Tokens: los verificados de la herramienta (ETH, BTC —WBTC, cbBTC—, USDC, USDT, LINK, UNI, AAVE,
-  ARB, PAXG, XAUt según la red). Solo el mercado principal de Aave V3 de cada red.
+- Tokens: los verificados de la herramienta (ETH, BTC —WBTC, cbBTC—, USDC, LINK, UNI, AAVE,
+  ARB, PAXG, XAUt según la red). **Nunca USDT**: el usuario no puede utilizarlo en España. Solo el mercado principal de Aave V3 de cada red.
 - Son estimaciones con los datos de hoy; los tipos de Aave y las comisiones cambian cada día.
   Termina recordando que es un análisis automatizado, no una recomendación de inversión.

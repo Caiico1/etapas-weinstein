@@ -38,6 +38,7 @@ import numpy as np
 
 from . import backtest as B
 from . import simulador as S
+from .exclusiones import par_excluido, pool_permitido
 
 OUT = Path(__file__).resolve().parent.parent / "out"
 CACHE = OUT / "ranking.json"
@@ -57,7 +58,7 @@ def candidatos(todos: list[dict] | None = None) -> list[dict]:
     from .simulador_aviso import ANOMALOS
     est = _estables()
     todos = S.pools_recientes() if todos is None else todos
-    return [p for p in todos if (p["tvl"] or 0) >= MIN_TVL and (p["chain"], p["pool_id"]) not in ANOMALOS
+    return [p for p in todos if pool_permitido(p) and (p["tvl"] or 0) >= MIN_TVL and (p["chain"], p["pool_id"]) not in ANOMALOS
             and not (p["symbol0"].upper() in est and p["symbol1"].upper() in est)]
 
 
@@ -119,9 +120,13 @@ def calcular(dias: int = 30, capital: float = 5000, escenarios: int = 500, todos
 
 def guardado(path: Path = CACHE) -> dict | None:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        r = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    for k in ("pools", "excluidos"):                 # un ranking guardado antes de excluir un token
+        if k in r:
+            r[k] = [p for p in r[k] if not par_excluido(p.get("label"))]
+    return r
 
 
 def guardar(r: dict, path: Path = CACHE) -> None:

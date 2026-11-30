@@ -15,7 +15,7 @@ def _f(rate=0.0001, desde="2025-01-01", dias=400):
 
 
 def test_simbolo_solo_activo_estable():
-    assert P.simbolo(POOL) == ("ETHUSDT", True) and P.simbolo(POOL_INV) == ("ETHUSDT", False)
+    assert P.simbolo(POOL) == ("ETHPERP", True) and P.simbolo(POOL_INV) == ("ETHPERP", False)
     assert P.simbolo({**POOL, "symbol1": "WBTC"}) is None
 
 
@@ -65,10 +65,10 @@ def test_descarga_pagina_hacia_atras_y_guarda_cache(tmp_path):
         llamadas.append(url)
         return {"result": {"list": pag[len(llamadas) - 1]}}
 
-    f = P.funding("ETHUSDT", path=tmp_path / "f.json", get=get)
+    f = P.funding("ETHPERP", path=tmp_path / "f.json", get=get)
     assert len(f) == 12 and f.index.is_monotonic_increasing
     assert len(llamadas) == 2                                         # la 2.ª página baja de DESDE_MS
-    f2 = P.funding("ETHUSDT", path=tmp_path / "f.json", get=lambda u: pytest.fail("debía usar la caché"))
+    f2 = P.funding("ETHPERP", path=tmp_path / "f.json", get=lambda u: pytest.fail("debía usar la caché"))
     assert len(f2) == 12
 
 
@@ -82,7 +82,7 @@ def test_run_incluye_la_cobertura_con_perpetuo(monkeypatch):
     monkeypatch.setattr(P, "funding", lambda sym: _f(0.0001, desde=str(h.hour_now - pd.Timedelta(days=120))))
     d = S.run("x", "base", ["±10%"], dias=14, escenarios=200, h=h)
     cp = d["cobertura_perp"]
-    assert cp["perpetuo"] == "ETHUSDT" and cp["apr_funding"] == pytest.approx(0.1095, rel=0.05)
+    assert cp["perpetuo"] == "ETHPERP" and cp["apr_funding"] == pytest.approx(0.1095, rel=0.05)
     assert [f["cobertura"] for f in cp["rangos"][0]["filas"]] == list(S.COBERTURAS)
-    assert any("perpetuo ETHUSDT" in x for x in d["recomendacion"]["mejorar"])
+    assert any("perpetuo ETHPERP" in x for x in d["recomendacion"]["mejorar"])
     json.dumps(d)

@@ -25,6 +25,7 @@ from dataclasses import asdict, dataclass
 from . import pools as P
 from .config import DISCLAIMER
 from .descubrir import TOKENS
+from .exclusiones import excluido
 from .keccak import keccak256
 
 # PoolAddressesProvider de Aave V3 (mercado principal de cada red). Comprobados on-chain en
@@ -174,6 +175,8 @@ def markets(chains=None) -> tuple[list[Reserve], list[str]]:
     for chain in chains or CHAINS:
         for toks in TOKENS.get(chain, {}).values():
             for token, _, _ in toks:
+                if excluido(token):
+                    continue
                 try:
                     r = reserve(chain, token)
                 except (OSError, ValueError, KeyError, TypeError) as e:

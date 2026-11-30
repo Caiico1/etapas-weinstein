@@ -17,6 +17,8 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 
+from .exclusiones import par_excluido
+
 
 @dataclass(frozen=True)
 class Pool:
@@ -88,7 +90,7 @@ NOTES = {
 
 
 def pools_for(symbol: str) -> tuple[list[Pool], str]:
-    pools = [p for p in POOLS if p.asset == symbol.upper()]
+    pools = [p for p in POOLS if p.asset == symbol.upper() and not par_excluido(p.pair)]
     note = NOTES.get(symbol.upper(), "" if pools else
                      f"No hay pools de referencia configurados para {symbol} (se añaden en etapas/pools.py).")
     return pools, note

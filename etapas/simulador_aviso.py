@@ -111,6 +111,7 @@ def reference_pools(min_dias: int = min_dias(PRINCIPAL)) -> list[tuple[str, str]
     """(pool_id, red) con al menos `min_dias` de histórico y TVL actual > MIN_TVL. Sin pares de dos
     estables: su valor final apenas se mueve y la horquilla P10–P90 no mide nada."""
     from . import backtest as B
+    from .exclusiones import excluido
     con = B._connect()
     try:
         rows = con.execute("""SELECT pool_id, chain, any_value(symbol0), any_value(symbol1) FROM pool_hour_v
@@ -120,7 +121,8 @@ def reference_pools(min_dias: int = min_dias(PRINCIPAL)) -> list[tuple[str, str]
     finally:
         con.close()
     return [(p, c) for p, c, s0, s1 in rows
-            if (c, p) not in ANOMALOS and not (s0 in B._STABLE and s1 in B._STABLE)]
+            if (c, p) not in ANOMALOS and not (s0 in B._STABLE and s1 in B._STABLE)
+            and not excluido(s0) and not excluido(s1)]
 
 
 def _calibrar(args: tuple) -> dict | None:

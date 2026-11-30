@@ -37,7 +37,7 @@ def test_token_registry():
         addrs = [a for toks in reg.values() for _, a, _ in toks]
         assert len(addrs) == len(set(addrs)), chain
         assert all(0 < d <= 18 for toks in reg.values() for _, _, d in toks)
-    assert [s for s, _, _ in tokens_for("arbitrum", "USD")] == ["USDC", "USDT"]
+    assert [s for s, _, _ in tokens_for("arbitrum", "USD")] == ["USDC"]      # USDT excluido
     assert tokens_for("base", "SOL") == []
 
 
@@ -263,7 +263,7 @@ def test_price_proxy_for_assets_without_history(fake_world, monkeypatch):
     asked = []
     monkeypatch.setattr(op, "fetch_pair_candles", lambda b, q, cfg: asked.append(b))
     monkeypatch.setattr(op, "analyze_symbol", lambda sym, fetch=None: (fetch(sym, None), _fake_asset(sym))[1])
-    rep = op.analyze("XAUT/USDT", 5000)
+    rep = op.analyze("XAUT/USDC", 5000)
     assert asked == ["PAXG"] and rep.base == "XAUT"
     assert any("histórico de PAXG" in w for w in rep.warnings)
 
@@ -346,6 +346,8 @@ def test_scenarios_costs_and_new_checklist_rows(fake_world):
 
 
 def test_usdt_and_custodied_tokens_are_flagged(fake_world, monkeypatch):
+    from etapas import exclusiones                                         # si algún día se vuelve a permitir USDT
+    monkeypatch.setattr(exclusiones, "EXCLUIDOS", set())
     pool = Pool("arbitrum-uniswap-w", "BTC/USDT", "Uniswap v3", "arbitrum",
                 "0x0000000000000000000000000000000000000002", "WBTC/USDT", 0.0005, 10, 8, 6, True)
     monkeypatch.setattr(op, "discover", lambda b, q: ([pool], []))

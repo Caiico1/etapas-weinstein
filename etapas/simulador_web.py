@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlparse
 from . import backtest as B
 from . import simulador as S
 from . import simulador_historial as HIST
+from .exclusiones import pool_permitido
 
 PAGE = Path(__file__).with_name("simulador_web.html")
 _lock = threading.Lock()
@@ -39,15 +40,18 @@ def pools() -> list[dict]:
         rows = con.execute("""
             WITH last AS (SELECT chain, pool_id, max(hour) h FROM pool_hour_v
                           WHERE hour > now() - INTERVAL 3 DAY AND usd0 IS NOT NULL GROUP BY 1, 2)
-            SELECT p.chain, p.version, p.pool_id, p.label, v.tvl_usd, v.hour, first.f
+            SELECT p.chain, p.version, p.pool_id, p.label, v.tvl_usd, v.hour, first.f, t0.symbol, t1.symbol
             FROM pools p JOIN last USING (chain, pool_id)
             JOIN pool_hour_v v ON v.chain = p.chain AND v.pool_id = p.pool_id AND v.hour = last.h
             JOIN (SELECT chain, pool_id, min(hour) f FROM pool_hour GROUP BY 1, 2) first USING (chain, pool_id)
+            JOIN tokens t0 ON t0.chain = p.chain AND t0.address = p.token0
+            JOIN tokens t1 ON t1.chain = p.chain AND t1.address = p.token1
             ORDER BY v.tvl_usd DESC NULLS LAST""").fetchall()
     finally:
         con.close()
     return [{"chain": r[0], "version": r[1], "pool_id": r[2], "label": r[3], "tvl": r[4],
-             "hora": str(r[5]), "desde": str(r[6])[:10]} for r in rows]
+             "hora": str(r[5]), "desde": str(r[6])[:10]}
+            for r in rows if pool_permitido({"symbol0": r[7], "symbol1": r[8]})]
 
 
 def simular(q: dict) -> dict:

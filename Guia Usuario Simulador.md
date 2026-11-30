@@ -486,7 +486,7 @@ irregularidades (por ejemplo, horas con comisiones imposibles). Debajo de «En r
 
 ### ¿Puedo simular cualquier pool?
 
-Solo los que están en MetaProDB (unos 170). Si falta uno, se puede añadir a la base de datos.
+Solo los que están en MetaProDB (unos 140, sin contar los de USDT, que están excluidos). Si falta uno, se puede añadir a la base de datos.
 
 ### ¿Hace algo el simulador con mi dinero?
 
@@ -524,7 +524,7 @@ rindiendo» y «Cubrirlo con un préstamo en Aave».
 **Acaba ↓ · = · ↑.** Columna del detalle: en qué % de escenarios el precio acaba por debajo, dentro o por
 encima de tu rango. *Ejemplo:* «27 · 47 · 26 %» = en 27 de cada 100 acaba por debajo.
 
-**Activo.** El token volátil del par (ETH, BTC, LINK…), frente a la **estable** (USDC, USDT…).
+**Activo.** El token volátil del par (ETH, BTC, LINK…), frente a la **estable** (USDC…).
 
 **Ajuste de comisiones.** Un factor (0,97) que corrige las comisiones estimadas para que cuadren con las reales.
 Está calibrado; no hace falta tocarlo.
@@ -700,14 +700,14 @@ escenarios. P10 = escenario malo, P50 = típico (mediana), P90 = bueno.
 
 **Par.** Los dos tokens de un pool: ETH/USDC, WBTC/WETH… El precio es cuánto vale el primero en el segundo.
 
-**Par pegado.** Dos tokens que valen casi lo mismo (cbBTC/WBTC, wstETH/WETH, USDC/USDT). El precio apenas se
+**Par pegado.** Dos tokens que valen casi lo mismo (cbBTC/WBTC, wstETH/WETH). El precio apenas se
 mueve, así que se usan rangos muy estrechos.
 
 **Pérdida impermanente.** Lo que pierdes por estar en el pool frente a guardar los tokens, porque el pool vende
 el token que sube y compra el que baja. Ver [2.3](#23-la-pérdida-impermanente).
 
 **Perpetuo.** Un contrato de un exchange que sigue el precio de un activo sin fecha de vencimiento. Permite ir
-corto. *Ejemplo:* ETHUSDT en Bybit.
+corto. *Ejemplo:* ETHPERP en Bybit, con margen en USDC.
 
 **Plan (Tu plan).** La combinación de ancho, stop y cobertura que el simulador propone tras probarlas todas a la
 vez.
@@ -783,7 +783,10 @@ los precios del rango salen con decimales «raros».
 **Uniswap (v3 y v4).** El intercambio descentralizado donde están los pools del simulador. Las versiones 3 y 4
 permiten la liquidez por rangos.
 
-**USDC, USDT, DAI.** Dólares estables: valen 1 $.
+**USDC, DAI.** Dólares estables: valen 1 $.
+
+**USDT.** Otro dólar estable. **Está excluido del simulador** desde el 30 de noviembre de 2026, porque no se puede
+utilizar en España: no aparece en la lista de pools, el ranking ni las comparaciones.
 
 ### V
 

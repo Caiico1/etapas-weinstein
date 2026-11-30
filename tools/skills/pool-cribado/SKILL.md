@@ -65,7 +65,7 @@ que cada cifra sale de datos verificados.
      sus tokens no están verificados (podría ser un token falso con el mismo símbolo) y no tienen
      análisis de etapa. Señala los de «volumen sospechoso»: un volumen de decenas de veces el TVL
      suele ser de bots o inflado, y unas comisiones/TVL altas ahí no son fiables.
-   - Si aparecen **pools entre estables**, recuerda que USDT (y DAI) no tienen respaldo 1:1 en
+   - Si aparecen **pools entre estables**, recuerda que DAI no tiene respaldo 1:1 en
      efectivo y letras del Tesoro, y que esos pools solo arriesgan un desanclaje.
 4. **Errores.** Si DefiLlama no responde, la fase 1 queda vacía: dilo y propone reintentar en unos
    minutos o usar pool-liquidez con un par concreto.
@@ -102,7 +102,8 @@ disco desconectado), omite esta sección sin mencionarla.
   ≤ 20 × TVL. Corto plazo (TVL < 20 M$): comisiones/TVL ≥ 0,1 % diario y volumen ≥ TVL. Largo
   plazo (TVL ≥ 20 M$): comisiones/TVL ≥ 0,05 % diario y volumen ≥ 0,3 × TVL. La mitad de los pares
   sale de cada grupo; si uno no llena su parte, la completa el otro. Las
-  estables se agrupan en «USD» (USDC y USDT a la vez).
+  estables se agrupan en «USD». **Los pools con USDT se excluyen siempre** (el usuario no puede utilizarlo en
+  España): no los propongas.
 - **Fase 2**: el análisis completo de pool-liquidez para los 5 mejores pares, con sus dos pasos
   (etapa y rentabilidad). Se ordenan por el menor periodo de recuperación de la pérdida máxima (días
   de comisiones que cubren lo perdido si salta el stop); a igualdad, por el neto anual con margen.

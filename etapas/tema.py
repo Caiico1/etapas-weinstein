@@ -21,7 +21,7 @@ from . import oportunidad as op
 from . import pools as P
 from .config import DISCLAIMER, TIMEFRAMES
 from .data import STABLES, DataError, fetch_candles
-from .descubrir import TOKENS, discover
+from .descubrir import TOKENS, discover, tokens_for
 from .pools import Pool
 
 RANK_MIN_TVL = 100_000          # la clasificación enseña los pools desde 100 k$ de TVL
@@ -112,7 +112,7 @@ def chains_with_tokens(tema: Tema) -> list[str]:
         reg = TOKENS.get(chain, {})
         for pair in tema.pairs:
             b, q = pair.split("/")
-            if b in reg and (q in reg or (q == "USD" and ("USDC" in reg or "USDT" in reg))):
+            if b in reg and tokens_for(chain, q):
                 out.append(chain)
                 break
     return out
