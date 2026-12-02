@@ -653,3 +653,10 @@
     ETH Mensual: etapa 1 → 4
     accion:GLD Mensual: entra en transición 3→4
     ETH/BTC oportunidad con 5,000 $: ABRIR: paso 1 (etapa): diario apta · semanal apta · mensual apta. Paso 2: ciclo semanal en Uniswap v3 · Ethereum · WBTC/WETH 0,05 %, rango 0.0263888 – 0.0292809, neto estimado +7.22 $ por ciclo (+7.5% anual; con margen +3.34 $)
+2026-12-02 13:54 UTC · 4/4 activos analizados · 6 cambios desde 2026-12-01
+    BTC Mensual: Power4 4 → 3
+    BTC Semanal: Power4 4 → 1
+    ETH Semanal: Power4 4 → 1
+    par:ETH/BTC Mensual: Power4 1 → 4
+    par:ETH/BTC Semanal: Power4 4 → 1
+    ETH/BTC oportunidad con 5,000 $: ABRIR: paso 1 (etapa): diario apta · semanal apta · mensual apta. Paso 2: ciclo semanal en Uniswap v4 · Ethereum · ETH/WBTC 0,30 %, rango 0.0263361 – 0.0293395, neto estimado +17.84 $ por ciclo (+18.6% anual; con margen +13.82 $)
