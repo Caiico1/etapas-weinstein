@@ -681,39 +681,56 @@ Todas se descubrieron en las pruebas y se pueden ajustar en `classifier.py`/`con
   con la regla de 0,5 × ATR% una SMA20 que bajó 11 meses seguidos en 2022 salía "plana".
 - **Puntuación suavizada** (media de *n* velas).
 
-## Columna Power4 (MetaPro Academy), para comparar
+## Columna Power4 (manual de Power 4), para comparar
 
-Junto a la etapa de Weinstein, el informe muestra la etapa con las reglas de Power4, el sistema
-de MetaPro Academy (`etapas/power4.py`), en consola, en el HTML de cada activo y en la portada de
-la rutina. El historial la guarda y avisa de sus cambios («Power4 4 → 1»). Solo informa: no
-interviene en la etapa de Weinstein, en el paso 1 de liquidez ni en ninguna decisión.
+Junto a la etapa de Weinstein, el informe muestra la etapa según el manual operativo de Power 4
+(«Mapeo de Etapas y Triggers de Cambio de Estado», de MetaPro Academy; `etapas/power4.py`), en
+consola, en el HTML de cada activo y en la portada de la rutina. El historial la guarda y avisa de
+sus cambios («Power4 4 → 1») y de los cambios de semáforo. Solo informa: no interviene en la etapa
+de Weinstein, en el paso 1 de liquidez ni en ninguna decisión. Es el mismo motor que el panel de
+`power4` (`power4/manual.py`), con las decisiones tomadas el 2-dic-2026.
 
-Reglas (versión estricta del método, fijada el 2-dic-2026), sobre velas cerradas:
+Reglas, sobre velas cerradas (en el mensual cuenta la vela en curso, como en MetaPro):
 
-1. **Medias**: entra en **2 (Avance)** con la SMA20 y la SMA40 subiendo y la SMA20 sobre la SMA40;
-   en **4 (Declive)**, con las dos bajando y la SMA20 bajo la SMA40. Las etapas 1 y 3 son la
-   transición: la SMA20 se aplana y el precio la cruza arriba y abajo.
-2. **Máximo relevante**: vela cuyo máximo supera los de las 3 velas de su izquierda y las 3 de su
-   derecha (un empate no cuenta). **Mínimo relevante**: igual con los mínimos, mecha incluida.
-   Ventana de 3 en todos los marcos.
-3. **Validación** (se informa, no cambia la etapa): la 2 se da por validada con mínimos relevantes
-   estrictamente crecientes, cierre sobre la SMA20 en el 95 % de sus velas y más velas verdes que
-   rojas; la 4, con lo simétrico. En 1 y 3 se dice cuántas veces ha cruzado el precio la SMA20.
-4. **Cambio de etapa, solo a cierre**: de 2 a 3 en la vela que cierra bajo el último mínimo
-   relevante; de 4 a 1 en la que cierra sobre el último máximo relevante. Una mecha no basta. Si
-   antes de romper ese nivel cierra bajo las dos medias con la SMA20 sin subir, o las medias pasan
-   a cumplir las condiciones de 4, también pasa a 3 (simétrico de 4 a 1): nunca de 2 a 4
-   directamente. Sin esta salvaguarda, AAVE mensual seguía en 2 con el precio de 315 a 97, porque
-   sus mínimos relevantes eran mechas que ningún cierre perdía. Desde 1, la primera vela con las medias de 2 entra en
-   2; volver a 4 exige además cerrar bajo el último mínimo relevante. Desde 3, a 4 con las medias
-   de 4; volver a 2 exige además cerrar sobre el último máximo relevante. Sin esa exigencia, con
-   medias casi planas BTC 6H volvía de 1 a 4 a las dos velas (1-dic-2026).
+1. **Ciclo sin saltos**: 4 → 1 → 2 → 3 → 4. Solo se vuelve atrás por cancelación: de 1 a 4 si la
+   base falla y de 3 a 2 si el techo falla. Nunca de 3 a 1, de 1 a 3, de 2 a 4 ni de 4 a 2.
+2. **Pivotes relevantes**: máximo cuya mecha supera la de las 3 velas de cada lado (un empate no
+   cuenta); mínimo, igual. Se conoce 3 velas después.
+3. **Disparadores, solo a cierre** (una mecha no basta):
+   - 4 → 1: cierre sobre el último máximo relevante.
+   - 1 → 2: cierre sobre la resistencia del rango de la etapa 1, con la SMA20 al alza y el último
+     mínimo relevante por encima del anterior.
+   - 2 → 3: cierre bajo el último mínimo relevante.
+   - 3 → 4: cierre bajo el soporte del rango de la etapa 3, con la SMA20 a la baja.
+4. **Rangos**: la resistencia de la 1 es el último máximo relevante formado dentro de la 1 (si no
+   hay, el máximo desde que empezó) y su soporte, el mínimo absoluto de la 4 anterior. La 3 es lo
+   simétrico: soporte, el último mínimo relevante dentro de la 3; resistencia, el máximo absoluto de
+   la 2 anterior.
+5. **Cancelación**: tras una base o un techo fallidos, el disparador parte del lado opuesto del rango
+   que falló y se mueve al siguiente pivote que se forme. El disparador es siempre el último nivel
+   relevante vigente.
+6. **Medias**: el color de la SMA20 se mide contra la vela anterior. La SMA40 y el cruce de medias son
+   consecuencia, nunca condición. Al inicio de la serie, dos máximos y mínimos crecientes con la SMA20
+   verde dan 2; decrecientes con la SMA20 roja, 4.
+7. **Calidad como filtro** (no cambia la etapa): una 2 o una 4 está validada si cierra al lado correcto
+   de la SMA20 en el 95 % de sus velas, predominan las velas de su color y sus pivotes van en orden.
+   Si no, sale «sin validar» y no cuenta para los semáforos. Ejemplo: AAVE mensual sigue en 2 desde
+   nov-2024 porque ningún cierre ha perdido su último mínimo relevante (una mecha), con el precio un
+   76 % por debajo; sale «sin validar».
 
-Hasta el 2-dic-2026 las reglas estaban ajustadas para reproducir las capturas de MetaPro (también
-salía de 2 o de 4 con 3 cierres seguidos al otro lado de la SMA20, de 1 a 4 exigía perder el mínimo
-de la vela que abrió la etapa 1 y la ventana del pivote dependía del marco). Con ellas coincidían
-las 24 casillas de MetaPro del 17-nov-2026; con las estrictas puede discrepar en algunos marcos.
-La validación de abajo se hizo con las reglas anteriores.
+**Semáforos** (`power4.lights`): largo plazo = mensual + semanal; swing = semanal + diario. Alcista
+con los dos en 2 validada, bajista con los dos en 4 validada; si no, quieto («siéntate sobre las
+manos»). En pools son solo contexto; en Aave y perpetuos, referencia de dirección. El marco de 6 h
+ya no se calcula: no forma parte de ninguna pareja.
+
+Con el histórico (6 monedas, 2-dic-2026): ningún salto de etapa; unos 0,5 cambios al año en mensual,
+2,2 en semanal y 15 en diario. La E3 semanal precedió a una caída media del 15 % en las 8 semanas
+siguientes (un 40 % de probabilidad de caer más de un 20 %), y la E2 semanal validada, a una subida
+media del 15 % frente al 2 % sin validar. En diario la validación no separa.
+
+Hasta el 2-dic-2026 Power4 seguía las reglas de MetaPro (medias SMA20/40 como condición y
+salvaguardas para no quedarse atascado), que podían saltar de 3 a 1 o de 1 a 3. La validación de
+abajo se hizo con aquellas reglas.
 
 ### ¿Decide mejor que Weinstein? (validación, oct-2026)
 
@@ -751,7 +768,8 @@ rutina avisa (correo e issue) solo el día en que aparece la discrepancia, no mi
 una señal para revisar, no un cambio de etapa: el 26-oct-2026, BTC diario estaba en Weinstein 2 y
 Power4 4, con el cierre a un 0,4 % del mínimo que invalida la etapa 2.
 
-Uso recomendado: Weinstein como referencia y Power4 como aviso temprano para revisar una posición.
+Uso recomendado: Weinstein como referencia y Power4 (etapas y semáforos) como aviso temprano para
+revisar una posición.
 En pools decide el paso 2 (comisiones reales frente a mantener y frente a la alternativa sin
 riesgo); en Aave, el factor de salud que habría aguantado la historia, que ninguna etapa permite
 bajar.

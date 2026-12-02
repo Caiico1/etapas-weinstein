@@ -48,7 +48,7 @@ def snapshot(assets: list[AssetResult]) -> dict:
     for a in assets:
         out[a.key] = {
             k: {"etapa": r.stage, "transicion": r.transition, "vela": r.candle_time, "power4": r.power4,
-                "cierre": r.price, "confirma": r.confirm_level, "invalida": r.invalid_level}
+                "power4_valida": r.power4_valid, "cierre": r.price, "confirma": r.confirm_level, "invalida": r.invalid_level}
             for k, r in a.timeframes.items() if r.status == "ok"
         }
     return out
@@ -141,6 +141,26 @@ def divergence_alerts(prev: dict, curr: dict) -> list[dict]:
                 continue
             alerts.append({"simbolo": sym, "marco": TIMEFRAMES[k].label, "tipo": "discrepancia",
                            "texto": d[0].lower() + d[1:]})
+    return alerts
+
+
+def _lights(tfs: dict) -> dict:
+    """Semáforos Power4 de una instantánea; las antiguas sin «power4_valida» no cuentan."""
+    if any("power4_valida" not in v for v in tfs.values()):
+        return {}
+    return power4.lights({k: (v.get("power4"), v.get("power4_valida")) for k, v in tfs.items()})
+
+
+def light_alerts(prev: dict, curr: dict) -> list[dict]:
+    """Cambios de semáforo Power4 (largo plazo y swing) entre dos instantáneas."""
+    alerts = []
+    for sym, tfs in curr.items():
+        old = _lights(prev.get(sym, {})) if sym in prev else {}
+        for k, (light, why) in _lights(tfs).items():
+            if k in old and old[k][0] != light:
+                alerts.append({"simbolo": sym, "marco": "", "tipo": "semaforo",
+                               "texto": f"semáforo Power4 {power4.PAIR_NAMES[k].lower()}: "
+                                        f"{old[k][0]} → {light} ({why})"})
     return alerts
 
 
@@ -326,6 +346,7 @@ def run(watchlist: Path, out_dir: Path, now: pd.Timestamp | None = None,
     changes = diff(previous[1], curr) if previous else []
     changes += level_alerts(previous[1], curr) if previous else []
     changes += divergence_alerts(previous[1], curr) if previous else []
+    changes += light_alerts(previous[1], curr) if previous else []
     if os.environ.get("ETAPAS_AVISO_PRUEBA"):
         changes.append({"simbolo": "PRUEBA", "marco": "", "tipo": "prueba",
                         "texto": "aviso de prueba: si te llega este correo, los avisos funcionan"})

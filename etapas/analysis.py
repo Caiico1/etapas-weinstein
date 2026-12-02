@@ -7,7 +7,7 @@ import pandas as pd
 
 from . import power4
 from .classifier import STAGE_NAMES, classify, levels
-from .config import ORDER, RANGE_QUANTILE, RANGE_QUANTILE_TYPICAL, TF_6H, TIMEFRAMES, TimeframeConfig
+from .config import ORDER, RANGE_QUANTILE, RANGE_QUANTILE_TYPICAL, TIMEFRAMES, TimeframeConfig
 from .data import (Candles, DataError, canonical_pair, fetch_candles, fetch_ondo_token,
                    fetch_pair_candles, fetch_stock_candles)
 from .indicators import expected_range
@@ -55,8 +55,9 @@ class TimeframeResult:
     ma_run: int = 0                   # velas seguidas que la media sube (+) o baja (−)
     by_break: bool = False            # la etapa 2 o 4 sale de la regla de ruptura del rango
     break_level: float | None = None  # techo (o suelo) del rango que se rompió
-    power4: int | None = None         # etapa según Power4 de MetaPro (power4.py); 0 = rango
+    power4: int | None = None         # etapa según el manual de Power4 (power4.py); 0 = rango
     power4_reason: str = ""
+    power4_valid: bool | None = None  # E2/E4 que cumple su descripción; None en 0, 1 y 3
     provisional: "TimeframeResult | None" = None
     history: pd.DataFrame | None = field(default=None, repr=False)   # para el HTML
     candles: pd.DataFrame | None = field(default=None, repr=False)
@@ -100,7 +101,7 @@ class AssetResult:
     token: dict | None = None          # token de Ondo de la acción, si cotiza
     liquidity: object = None           # liquidez.LiquidityResult (criptomonedas y pares)
     pool_report: object = None         # oportunidad.Report: neto real de cada ciclo (rentable o no)
-    power4_6h: tuple | None = None     # (etapa, motivo) Power4 en velas de 6 h (solo criptomonedas)
+    power4_lights: dict = field(default_factory=dict)   # semáforos Power4: {pareja: (luz, motivo)}
 
     @property
     def key(self) -> str:
@@ -136,8 +137,7 @@ class AssetResult:
         return {"simbolo": self.symbol, "tipo": self.kind, "error": self.error or None,
                 "token_ondo": _jsonable(self.token) if self.token else None,
                 "marcos": {k: v.to_dict() for k, v in self.timeframes.items()},
-                "power4_6h": ({"etapa": self.power4_6h[0], "motivo": self.power4_6h[1]}
-                              if self.power4_6h else None),
+                "power4_semaforos": {k: {"luz": v[0], "motivo": v[1]} for k, v in self.power4_lights.items()},
                 "liquidez": self.liquidity.to_dict() if self.liquidity is not None else None}
 
 
@@ -201,8 +201,7 @@ def analyze_candles(candles: Candles, cfg: TimeframeConfig, provisional: bool = 
     res.source = candles.source
     res.history, res.candles = hist, df
     res.last_price = _f(candles.current["close"]) if candles.current is not None else res.price
-    res.power4, res.power4_reason = power4.latest(
-        df, power4.PIVOT_K, candles.current if cfg.key in power4.LIVE else None)
+    _set_power4(res, power4.evaluate(df, candles.current if cfg.key in power4.LIVE else None))
     if res.status == "ok":
         low, high = expected_range(df, hist["atr"], RANGE_QUANTILE, cfg.range_lookback)
         res.est_low, res.est_high, res.est_period = _f(low), _f(high), cfg.period_name
@@ -213,6 +212,11 @@ def analyze_candles(candles: Candles, cfg: TimeframeConfig, provisional: bool = 
         res.provisional = snapshot(classify(cur, cfg, ma_len), cfg, ma_len)
         res.provisional.label = f"{cfg.label} (PROVISIONAL)"
     return res
+
+
+def _set_power4(res: "TimeframeResult", ev: dict | None) -> None:
+    res.power4, res.power4_reason, res.power4_valid = (
+        (None, "", None) if ev is None else (ev["stage"], ev["reason"], ev["valid"]))
 
 
 def _power4_month_to_date(results: dict) -> None:
@@ -228,7 +232,7 @@ def _power4_month_to_date(results: dict) -> None:
     else:
         cur = pd.Series({"open": days["open"].iloc[0], "high": days["high"].max(), "low": days["low"].min(),
                          "close": days["close"].iloc[-1], "volume": days["volume"].sum()}, name=month)
-    m.power4, m.power4_reason = power4.latest(m.candles, power4.PIVOT_K, cur)
+    _set_power4(m, power4.evaluate(m.candles, cur))
 
 
 def analyze_symbol(symbol: str, provisional: bool = True,
@@ -256,13 +260,8 @@ def analyze_symbol(symbol: str, provisional: bool = True,
     _power4_month_to_date(results)
     error = errors[0] if len(errors) == len(ORDER) else ""
     asset = AssetResult(ticker, results, error, kind)
-    if kind == "cripto" and not error:
-        try:
-            c6 = fetch(ticker, TF_6H)
-            stage, why = power4.latest(c6.df, power4.PIVOT_K)
-            asset.power4_6h = (stage, why) if stage is not None else None
-        except Exception:  # el 6H es un complemento: si falla, el informe sigue sin él
-            pass
+    asset.power4_lights = power4.lights({k: (r.power4, r.power4_valid) for k, r in results.items()
+                                         if r.status == "ok"})
     if kind == "accion" and not error:
         asset.token = fetch_ondo_token(ticker)
         if asset.token and asset.last_price:

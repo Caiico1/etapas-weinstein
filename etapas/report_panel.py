@@ -100,7 +100,8 @@ def _matrix_cell(r: TimeframeResult, changed: bool) -> str:
         prov = f'<span class="msub">si cerrara hoy: {html.escape(stage_label(p))}</span>'
     if r.power4 is not None:
         same = " (igual)" if r.power4 == r.stage else ""
-        prov += f'<span class="msub">Power4: E{r.power4} {power4.NAMES[r.power4]}{same}</span>'
+        nv = " sin validar" if r.power4 in (2, 4) and r.power4_valid is False else ""
+        prov += f'<span class="msub">Power4: E{r.power4} {power4.NAMES[r.power4]}{nv}{same}</span>'
         if d := power4.divergence(r.stage, r.power4, r.price, r.invalid_level):
             prov += f'<span class="msub" title="{html.escape(d)}">⚠ discrepa de Weinstein</span>'
     new = '<span class="mnew" title="Cambió desde la ejecución anterior">nuevo</span>' if changed else ""
@@ -112,17 +113,19 @@ def _matrix_cell(r: TimeframeResult, changed: bool) -> str:
             f'<span class="msub">confianza {html.escape(r.confidence_label)}</span>{prov}</td>')
 
 
-def _p4_6h_cell(a: AssetResult) -> str:
-    """Celda del 6H: solo Power4 (Weinstein no se calcula en este marco)."""
-    if not a.power4_6h:
+LIGHT_COLORS = {"alcista": STAGE_COLORS[2], "bajista": STAGE_COLORS[4], "quieto": "#a1a1aa"}
+
+
+def _p4_lights_cell(a: AssetResult) -> str:
+    """Semáforos Power4 del manual: largo plazo (mensual + semanal) y swing (semanal + diario)."""
+    if not a.power4_lights:
         return '<td style="background:#f4f4f5" class="muted">—</td>'
-    st, why = a.power4_6h
-    if not st:
-        return f'<td title="{html.escape(why)}"><span class="mlabel">Rango</span></td>'
-    return (f'<td style="background:{STAGE_TINTS[st]}" title="{html.escape(why)}">'
-            f'<span class="dot" style="background:{STAGE_COLORS[st]}"></span>'
-            f'<span class="mlabel">E{st} {power4.NAMES[st]}</span>'
-            f'<span class="msub">solo Power4</span></td>')
+    out = []
+    for k, (light, why) in a.power4_lights.items():
+        out.append(f'<span class="msub" title="{html.escape(why)}">'
+                   f'<span class="dot" style="background:{LIGHT_COLORS[light]}"></span>'
+                   f'{html.escape(power4.PAIR_NAMES[k])}: {light}</span>')
+    return f'<td>{"".join(out)}</td>'
 
 
 def cycle_decisions(rep) -> dict:
@@ -201,8 +204,8 @@ def matrix_html(assets: list[AssetResult], changes: list[dict]) -> str:
         cells = "".join(_matrix_cell(tfs[k], (a.key, k) in changed) for k in ORDER)
         rows.append(f'<tr data-f="{tags}"><td class="msym"><a href="etapas_{a.file_stem}.html">'
                     f'{html.escape(a.symbol)}</a><span class="msub">{fmt(a.last_price)}{kind}</span></td>'
-                    f'{cells}{_p4_6h_cell(a)}{_pool_mini(a.liquidity, a.pool_report, a.kind)}</tr>')
-    heads = "".join(f"<th>{TIMEFRAMES[k].label}</th>" for k in ORDER) + "<th>6H (Power4)</th>"
+                    f'{cells}{_p4_lights_cell(a)}{_pool_mini(a.liquidity, a.pool_report, a.kind)}</tr>')
+    heads = "".join(f"<th>{TIMEFRAMES[k].label}</th>" for k in ORDER) + "<th>Semáforos Power4</th>"
     filters = "".join(
         f'<button data-f="e{s}"><span class="dot" style="background:{STAGE_COLORS[s]}"></span>'
         f'Etapa {s}</button>' for s in STAGE_COLORS)
@@ -211,7 +214,7 @@ def matrix_html(assets: list[AssetResult], changes: list[dict]) -> str:
             f'<div class="wrap"><table class="matrix"><thead><tr><th>Valor</th>{heads}'
             f'<th>Pool (D · S · M)</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
             '<p class="muted">Etapa con velas cerradas; «si cerrara hoy» solo aparece cuando la vela en curso '
-            'la cambiaría. «Power4»: la etapa con las reglas de MetaPro (SMA20/40), para comparar. «nuevo»: cambió desde la ejecución anterior. Pool, en dos pasos: el color es el '
+            'la cambiaría. «Power4»: la etapa según el manual de Power 4 (ciclo sin saltos, cambios a cierre sobre pivotes de 3 velas), para comparar; «sin validar» si la E2 o E4 aún no cumple su descripción. Semáforos: largo plazo = mensual + semanal, swing = semanal + diario; alcista o bajista solo con los dos en E2 o E4 validada. «nuevo»: cambió desde la ejecución anterior. Pool, en dos pasos: el color es el '
             'paso 1, si la etapa permite un rango diario (D), semanal (S) y mensual (M) (verde apta, naranja '
             'precaución); ✓ y «decisión» son el paso 2, si /pool lo propondría hoy (neto positivo con margen '
             'de seguridad y por encima de depositar los mismos tokens en Aave). Abre un pool solo con ✓; '

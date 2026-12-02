@@ -1,43 +1,20 @@
-"""Etapa Power4 (reglas de MetaPro): entradas, permanencia y salidas sobre series controladas."""
+"""Etapa Power4 según el manual: ciclo sin saltos, disparadores a cierre, rangos, cancelaciones,
+calidad («sin validar») y semáforos de alineamiento."""
 import numpy as np
 import pandas as pd
+import pytest
 
 from etapas import power4
-from etapas.rutina import diff
+from etapas.rutina import diff, light_alerts
 
 
-def _df(close) -> pd.DataFrame:
+def _df(close, high=None, low=None) -> pd.DataFrame:
     close = np.asarray(close, dtype=float)
-    idx = pd.date_range("2024-01-01", periods=len(close), freq="D", tz="UTC")
-    return pd.DataFrame({"open": close, "high": close * 1.01, "low": close * 0.99,
-                         "close": close, "volume": 1.0}, index=idx)
-
-
-def test_needs_sma20():
-    assert power4.latest(_df(np.linspace(100, 120, 19)), 3) == (None, "")
-
-
-def test_short_history_is_incipient():
-    """Con menos de 40 velas (JUP en mensual) MetaPro da «Posible E4 (incipiente)» por la SMA20."""
-    stage, why = power4.latest(_df(np.linspace(200, 100, 35)), 3)
-    assert stage == 4 and "Posible E4 (incipiente)" in why
-    assert power4.latest(_df(np.linspace(100, 200, 35)), 3)[0] == 2
-
-
-def test_live_candle_can_change_stage():
-    """Mensual: la vela en curso cuenta (BTC pasó de 1 a 4 en nov-2026 sin cerrar vela)."""
-    df = _df(np.concatenate([np.linspace(100, 200, 50), [190, 185, 180, 185, 190],
-                             np.linspace(195, 230, 15)]))
-    closed, _ = power4.latest(df, 3)
-    cur = df.iloc[-1].copy()
-    cur[["open", "high", "low", "close"]] = [60.0, 61.0, 59.0, 60.0]
-    live, _ = power4.latest(df, 3, cur)
-    assert closed == 2 and live == 3
-
-
-def test_uptrend_is_advance_and_downtrend_decline():
-    assert power4.latest(_df(np.linspace(100, 200, 80)), 3)[0] == 2
-    assert power4.latest(_df(np.linspace(200, 100, 80)), 3)[0] == 4
+    idx = pd.date_range("2020-01-01", periods=len(close), freq="D", tz="UTC")
+    opn = np.concatenate([[close[0]], close[:-1]])
+    hi = close * 1.01 if high is None else high          # mecha propia: sin empates con la vela vecina
+    lo = close * 0.99 if low is None else low
+    return pd.DataFrame({"open": opn, "high": hi, "low": lo, "close": close, "volume": 1.0}, index=idx)
 
 
 def _zigzag(start, step, waves=14):
@@ -50,88 +27,162 @@ def _zigzag(start, step, waves=14):
     return np.array(out)
 
 
-def test_relevant_needs_three_strictly_lower_each_side():
-    close = np.array([10, 11, 12, 15, 12, 11, 10, 9, 10, 11, 12, 12, 11, 10, 9], dtype=float)
-    ph, pl = power4.relevant(_df(close), 3)
-    assert ph.iloc[3] and not ph.iloc[10] and not ph.iloc[11]   # 12-12: empate, no es relevante
-    assert pl.iloc[7]
+def _random(seed, n=600):
+    r = np.random.default_rng(seed)
+    return 100 * np.exp(np.cumsum(r.normal(0, 0.03, n)))
 
 
-def test_decline_ends_only_on_close_above_last_relevant_high():
-    down = _zigzag(300, -3)
-    hist = power4.classify(_df(down), 3)
-    assert hist["p4"].iloc[-1] == 4
-    ph = hist["ph"].iloc[-1]
-    assert down[-1] < ph
-    # Mecha por encima del máximo relevante, cierre por debajo: sigue en 4
-    wick = _df(np.concatenate([down, [ph * 0.995]]))
-    wick.iloc[-1, wick.columns.get_loc("high")] = ph * 1.02
-    assert power4.classify(wick, 3)["p4"].iloc[-1] == 4
-    # Cierre por encima: pasa a 1 en esa vela
-    st = power4.classify(_df(np.concatenate([down, [ph * 1.005]])), 3)
-    assert st["p4"].iloc[-1] == 1 and st["how"].iloc[-1] == "max"
+def _with(df, close, high=None, low=None):
+    """Añade una vela; sus niveles no dependen de ella (solo de pivotes anteriores)."""
+    t = df.index[-1] + pd.Timedelta(days=1)
+    o = df["close"].iloc[-1]
+    row = {"open": o, "close": close, "high": high or max(o, close) * 1.001,
+           "low": low or min(o, close) * 0.999, "volume": 1.0}
+    return pd.concat([df, pd.DataFrame([row], index=[t])])
 
 
-def test_accumulation_returns_to_decline_only_below_last_relevant_low():
-    """BTC 6H (1-dic-2026): con medias casi planas, la 1 no vuelve a 4 sin perder el mínimo."""
-    down = _zigzag(300, -3)
-    hist = power4.classify(_df(down), 3)
-    base = np.concatenate([down, [hist["ph"].iloc[-1] * 1.005]])   # abre la etapa 1
-    pl = power4.classify(_df(base), 3)["pl"].iloc[-1]                # mínimo relevante vigente
-    # Recae con las medias bajando, pero sobre el último mínimo relevante: sigue en 1
-    stay = power4.classify(_df(np.concatenate([base, [pl * 1.003] * 3])), 3)
-    assert stay["p4"].iloc[-4] == 1 and (stay["p4"].iloc[-3:] == 1).all()
-    # Cierra bajo el mínimo relevante: vuelve a 4
-    back = power4.classify(_df(np.concatenate([base, [pl * 0.99]])), 3)
-    assert back["p4"].iloc[-1] == 4
+def _level(df, col):
+    """Nivel «up» o «down» que regirá en la vela siguiente."""
+    return power4.classify(_with(df, df["close"].iloc[-1]))[col].iloc[-1]
 
 
-def test_advance_ends_in_distribution_on_close_below_last_relevant_low():
+def test_needs_more_than_sma20():
+    assert power4.evaluate(_df(np.linspace(100, 120, 19))) is None
+    assert power4.latest(_df(np.linspace(100, 120, 19))) == (None, "")
+
+
+def test_relevant_needs_three_strictly_beyond_each_side():
+    c = np.array([10, 11, 12, 15, 12, 11, 10, 9, 10, 11, 12, 12, 11, 10, 9], dtype=float)
+    ph, pl = power4.relevant(_df(c, high=c, low=c), 3)
+    assert ph[3] and not ph[10] and not ph[11]           # 12-12: empate, no es relevante
+    assert pl[7]
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_never_skips_stages(seed):
+    assert power4.jumps(power4.classify(_df(_random(seed)))) == []
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_each_change_meets_its_trigger_on_close(seed):
+    h = power4.classify(_df(_random(seed)))
+    e = h["p4"].to_numpy()
+    for t in range(1, len(h)):
+        a, b, r = e[t - 1], e[t], h.iloc[t]
+        if a == b or a == 0:
+            continue
+        if (a, b) == (4, 1):
+            assert r.close > r.up
+        elif (a, b) == (1, 2):
+            assert r.close > r.up and r.sma20_diff > 0
+        elif (a, b) == (2, 3):
+            assert r.close < r.down
+        elif (a, b) == (3, 4):
+            assert r.close < r.down and r.sma20_diff < 0
+        elif (a, b) == (1, 4):
+            assert r.close < r.down and r.how == "cancela"
+        elif (a, b) == (3, 2):
+            assert r.close > r.up and r.how == "cancela"
+
+
+def test_start_from_structure():
+    assert power4.classify(_df(_zigzag(300, -3)))["p4"].iloc[-1] == 4
+    assert power4.classify(_df(_zigzag(100, 3)))["p4"].iloc[-1] == 2
+
+
+def test_decline_to_accumulation_on_close_not_wick():
+    df = _df(_zigzag(300, -3))
+    lvl = _level(df, "up")
+    assert power4.classify(_with(df, lvl * 0.995, high=lvl * 1.03))["p4"].iloc[-1] == 4
+    h = power4.classify(_with(df, lvl * 1.005))
+    assert h["p4"].iloc[-1] == 1 and h["how"].iloc[-1] == "max"
+
+
+def test_advance_to_distribution_on_close_not_wick():
+    df = _df(_zigzag(100, 3))
+    lvl = _level(df, "down")
+    assert power4.classify(_with(df, lvl * 1.005, low=lvl * 0.97))["p4"].iloc[-1] == 2
+    h = power4.classify(_with(df, lvl * 0.995))
+    assert h["p4"].iloc[-1] == 3 and h["how"].iloc[-1] == "min"
+
+
+def test_failed_base_goes_back_to_4_from_the_base_top():
+    df = _df(_zigzag(300, -3))
+    df = _with(df, _level(df, "up") * 1.005)                # abre la etapa 1
+    support, top = _level(df, "down"), _level(df, "up")
+    r = _with(df, support * 0.99)                           # pierde el soporte a cierre
+    h = power4.classify(r)
+    assert h["p4"].iloc[-1] == 4 and h["how"].iloc[-1] == "cancela"
+    assert _level(r, "up") == pytest.approx(top)            # nivel de partida: techo de la base
+
+
+def test_failed_top_goes_back_to_2_from_the_top_floor():
+    df = _df(_zigzag(100, 3))
+    df = _with(df, _level(df, "down") * 0.995)              # abre la etapa 3
+    resistance, floor = _level(df, "up"), _level(df, "down")
+    r = _with(df, resistance * 1.01)
+    h = power4.classify(r)
+    assert h["p4"].iloc[-1] == 2 and h["how"].iloc[-1] == "cancela"
+    assert _level(r, "down") == pytest.approx(floor)
+
+
+def test_distribution_to_decline_needs_red_sma20():
+    df = _df(_zigzag(100, 3))
+    df = _with(df, _level(df, "down") * 0.995)              # etapa 3, SMA20 aún verde
+    h = power4.classify(_with(df, _level(df, "down") * 0.999))
+    assert h["sma20_diff"].iloc[-1] > 0 and h["p4"].iloc[-1] == 3
+
+
+def test_stuck_stage_is_not_valid():
+    """AAVE mensual (2-dic-2026): E2 viva por una mecha lejana, con el precio hundido bajo la SMA20."""
     up = _zigzag(100, 3)
-    hist = power4.classify(_df(up), 3)
-    assert hist["p4"].iloc[-1] == 2
-    pl = hist["pl"].iloc[-1]
-    st = power4.classify(_df(np.concatenate([up, [pl * 0.995]])), 3)
-    assert st["p4"].iloc[-1] == 3 and st["how"].iloc[-1] == "min"
+    df = _df(np.concatenate([up, np.linspace(up[-1], up[-1] * 0.7, 12)]))
+    last_low = np.flatnonzero(power4.relevant(df.iloc[:len(up)], 3)[1])[-1]
+    df.iloc[last_low, df.columns.get_loc("low")] = 1.0
+    ev = power4.evaluate(df)
+    assert ev["stage"] == 2 and ev["valid"] is False and "Sin validar" in ev["reason"]
 
 
-def test_stage_two_needs_both_averages_rising_and_sma20_above():
-    """Rebote corto tras una caída: el precio sube sobre las medias pero la SMA40 sigue bajando."""
-    st = power4.classify(_df(np.concatenate([np.linspace(200, 100, 80), np.linspace(100, 125, 6)])), 3)
-    assert st["p4"].iloc[-1] in (1, 4)
-    assert (st["p4"].iloc[-6:] != 2).all()
+def test_live_candle_counts_for_the_stage():
+    df = _df(_zigzag(100, 3))
+    cur = df.iloc[-1].copy()
+    cur[["open", "high", "low", "close"]] = [cur["close"], cur["close"], 1.0, 2.0]
+    cur.name = df.index[-1] + pd.Timedelta(days=1)
+    assert power4.evaluate(df)["stage"] == 2
+    assert power4.evaluate(df, cur)["stage"] == 3
 
 
-def test_advance_ends_when_price_sinks_below_both_averages():
-    """AAVE mensual (2-dic-2026): un mínimo relevante muy bajo (mecha) no deja la 2 viva."""
-    up = _zigzag(100, 3)
-    df = _df(np.concatenate([up, np.linspace(up[-1], up[-1] * 0.8, 8)]))
-    df.iloc[-20, df.columns.get_loc("low")] = 1.0
-    assert 3 in power4.classify(df, 3)["p4"].iloc[-8:].to_numpy()
+def test_reason_mentions_trigger():
+    ev = power4.evaluate(_df(_zigzag(300, -3)))
+    assert ev["stage"] == 4 and "Pasa a 1 con un cierre sobre el último máximo relevante" in ev["reason"]
 
 
-def test_validation_of_clean_trends():
-    up = _df(np.linspace(100, 200, 80))
-    up["open"] = up["close"] * 0.995                      # todas verdes
-    ok, text = power4.validate(up, power4.classify(up, 3), 3)
-    assert ok and "Etapa 2 validada" in text
-    up["open"] = up["close"] * 1.005                      # todas rojas: no valida la 2
-    ok, text = power4.validate(up, power4.classify(up, 3), 3)
-    assert ok is False and "velas verdes solo el 0%" in text
-
-
-def test_reason_mentions_rule():
-    stage, why = power4.latest(_df(np.linspace(200, 100, 80)), 3)
-    assert stage == 4 and "último máximo relevante" in why and "SMA20" in why
+def test_alignment_and_lights():
+    assert power4.alignment(2, 2) == "alcista" and power4.alignment(4, 4) == "bajista"
+    assert power4.alignment(4, 3) == power4.alignment(2, 4) == "quieto"
+    assert power4.alignment(2, 2, (True, False)) == "quieto"          # una E2 sin validar no alinea
+    s = power4.lights({"1M": (4, True), "1w": (4, True), "1d": (2, False)})
+    assert s["largo"] == ("bajista", "mensual en 4 y semanal en 4")
+    assert s["swing"] == ("quieto", "semanal en 4 y diario en 2 sin validar")
 
 
 def test_power4_change_is_reported():
     prev = {"ETH": {"1d": {"etapa": 3, "transicion": "", "power4": 4}}}
     curr = {"ETH": {"1d": {"etapa": 3, "transicion": "", "power4": 1}}}
     assert [c["texto"] for c in diff(prev, curr)] == ["Power4 4 → 1"]
-    # Instantáneas anteriores sin Power4: no es un cambio
-    prev["ETH"]["1d"].pop("power4")
+    prev["ETH"]["1d"].pop("power4")                       # instantáneas antiguas sin Power4
     assert diff(prev, curr) == []
+
+
+def test_light_change_is_reported():
+    tf = lambda p4, ok: {"etapa": 3, "transicion": "", "power4": p4, "power4_valida": ok}
+    prev = {"BTC": {"1M": tf(4, True), "1w": tf(4, True), "1d": tf(4, False)}}
+    curr = {"BTC": {"1M": tf(4, True), "1w": tf(4, True), "1d": tf(4, True)}}
+    assert [a["texto"] for a in light_alerts(prev, curr)] == [
+        "semáforo Power4 swing: quieto → bajista (semanal en 4 y diario en 4)"]
+    for v in prev["BTC"].values():                        # instantánea anterior sin «power4_valida»
+        v.pop("power4_valida")
+    assert light_alerts(prev, curr) == []
 
 
 def test_divergence_only_against_the_trend():

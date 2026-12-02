@@ -77,21 +77,23 @@ def divergences(asset: AssetResult) -> list[tuple[TimeframeResult, str]]:
 
 
 def power4_text(r: TimeframeResult) -> str:
-    return "—" if r.power4 is None else f"{r.power4} · {power4.NAMES[r.power4]}"
+    if r.power4 is None:
+        return "—"
+    extra = " (sin validar)" if r.power4 in (2, 4) and r.power4_valid is False else ""
+    return f"{r.power4} · {power4.NAMES[r.power4]}{extra}"
 
 
-POWER4_NOTE = ("Power4: la etapa con el método de MetaPro en versión estricta (pendiente y cruce de la "
-               "SMA20 y la SMA40; cambio de 2 a 3 o de 4 a 1 solo con un cierre más allá del último "
-               "mínimo o máximo relevante de 3 velas a cada lado), para comparar. Usa medias más cortas "
-               "que Weinstein y cambia antes. Como MetaPro, en el mensual cuenta la vela en curso, y "
-               "añade el marco de 6 h, que Weinstein no calcula.")
+POWER4_NOTE = ("Power4: la etapa según el manual de Power 4, para comparar (ciclo 1 → 2 → 3 → 4 sin saltos, "
+               "cambios solo a cierre sobre máximos y mínimos relevantes de 3 velas a cada lado, y "
+               "cancelación de una base o un techo que fallan). Una E2 o E4 «sin validar» no cumple aún "
+               "su descripción y no cuenta para los semáforos. Como MetaPro, en el mensual cuenta la vela "
+               "en curso.")
 
 
-def power4_6h_text(asset: AssetResult) -> str | None:
-    if not asset.power4_6h:
-        return None
-    st, why = asset.power4_6h
-    return f"{st} · {power4.NAMES[st]}. {why}"
+def power4_lights_text(asset: AssetResult) -> list[str]:
+    """Semáforos Power4: largo plazo (mensual + semanal) y swing (semanal + diario)."""
+    return [f"Semáforo {power4.PAIR_NAMES[k].lower()}: {light} ({why})"
+            for k, (light, why) in asset.power4_lights.items()]
 
 
 def table_row(r: TimeframeResult) -> list[str]:
@@ -269,8 +271,7 @@ def render_text(asset: AssetResult) -> str:
     out.append(POWER4_NOTE)
     out.extend(f"  {r.label}: {power4_text(r)}. {r.power4_reason}" for k in ORDER
                if (r := asset.timeframes[k]).power4 is not None)
-    if t6 := power4_6h_text(asset):
-        out.append(f"  6H: {t6}")
+    out.extend(f"  {t}" for t in power4_lights_text(asset))
     out.extend(f"⚠ {r.label}: {d}" for r, d in divergences(asset))
     zone = key_zone(asset)
     if zone:
@@ -478,8 +479,7 @@ def write_html(asset: AssetResult, out_dir: Path, index_link: bool = False,
     p4 = "".join(f"<li><b>{html.escape(r.label)}</b>: {html.escape(power4_text(r))}. "
                  f"{html.escape(r.power4_reason)}</li>" for k in ORDER
                  if (r := asset.timeframes[k]).power4 is not None)
-    if t6 := power4_6h_text(asset):
-        p4 += f"<li><b>6H</b>: {html.escape(t6)}</li>"
+    p4 += "".join(f"<li>{html.escape(t)}</li>" for t in power4_lights_text(asset))
     summary = html.escape(alignment_summary(asset)).replace("\n", "<br>")
     back = ('<p><a href="index.html">← Todos los activos</a> · '
             '<a href="guia.html">Guía: qué significa cada dato</a></p>') if index_link else ""
@@ -533,7 +533,7 @@ def write_html(asset: AssetResult, out_dir: Path, index_link: bool = False,
 {liquidity_html(asset.liquidity, asset.pool_report)}
 {context_html(asset, context)}
 <details><summary>Métricas que justifican cada etapa</summary><ul>{details}</ul></details>
-<details><summary>Power4 (MetaPro): por qué está en cada etapa</summary><p class="muted">{html.escape(POWER4_NOTE)}</p><ul>{p4}</ul></details>
+<details><summary>Power4 (manual): por qué está en cada etapa y semáforos</summary><p class="muted">{html.escape(POWER4_NOTE)}</p><ul>{p4}</ul></details>
 {fig.to_html(full_html=False, include_plotlyjs="cdn")}
 <p class="disclaimer">{DISCLAIMER}</p>
 </body></html>"""
