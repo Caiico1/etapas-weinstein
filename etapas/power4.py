@@ -24,10 +24,10 @@ base falla y 3 → 2 si el techo falla). Nunca 3 → 1, 1 → 3, 2 → 4 ni 4 �
     dos decrecientes y SMA20 roja. Hasta entonces, 0 («Rango»).
   - Calidad como filtro: una E2 o E4 está «validada» si cierra al lado correcto de la SMA20 en el 95 %
     de sus velas, con predominio de velas de su color y pivotes en orden. Sin validar, no cuenta para
-    los semáforos (con pocos pivotes, AAVE mensual seguía en E2 con el precio un 76 % abajo).
-  - Semáforos: largo plazo (mensual + semanal) y swing (semanal + diario). Alcista con los dos en E2
-    validada, bajista con los dos en E4 validada; si no, quieto. El marco de 6 h no forma pareja y no
-    se calcula.
+    el semáforo de largo plazo (con pocos pivotes, AAVE mensual seguía en E2 con el precio un 76 % abajo).
+  - Semáforos: largo plazo (mensual + semanal), alcista con los dos en E2 validada y bajista con los dos
+    en E4 validada; swing (semanal + diario), alcista con los dos en E2 y bajista con los dos en E4,
+    validadas o no (3-dic-2026). Si no, quieto. El marco de 6 h no forma pareja y no se calcula.
 Como MetaPro, el mensual cuenta el mes en curso hasta el último cierre diario (LIVE).
 
 Historia: hasta el 2-dic-2026 las reglas reproducían las capturas de MetaPro (3 cierres al otro lado
@@ -47,6 +47,9 @@ LIVE = {"1M"}        # marcos en que MetaPro cuenta la vela en curso
 NAMES = {0: "Rango", 1: "Acumulación", 2: "Avance", 3: "Distribución", 4: "Declive"}
 ALLOWED = {(4, 1), (1, 2), (2, 3), (3, 4), (1, 4), (3, 2)}    # ciclo + cancelaciones
 PAIRS = {"largo": ("1M", "1w"), "swing": ("1w", "1d")}
+# Semáforos que exigen etapas validadas: el largo plazo sí; el swing no (3-dic-2026: sin el filtro duró
+# 24 días de mediana frente a 7 y su ventaja sobre «quieto» se sostuvo en 2017-22 y en 2022-26).
+VALIDITY_FILTER = {"largo": True, "swing": False}
 PAIR_NAMES = {"largo": "Largo plazo", "swing": "Swing"}
 TF_NAMES = {"1M": "mensual", "1w": "semanal", "1d": "diario"}
 
@@ -257,7 +260,7 @@ def lights(stages: dict) -> dict:
         if stages.get(a, (None,))[0] is None or stages.get(b, (None,))[0] is None:
             continue
         (sa, va), (sb, vb) = stages[a], stages[b]
-        light = alignment(sa, sb, (bool(va), bool(vb)))
+        light = alignment(sa, sb, (bool(va), bool(vb)) if VALIDITY_FILTER[name] else (True, True))
         txt = lambda tf, s, v: f"{TF_NAMES[tf]} en {s}" + (" sin validar" if s in (2, 4) and not v else "")
         out[name] = (light, f"{txt(a, sa, va)} y {txt(b, sb, vb)}")
     return out

@@ -714,13 +714,17 @@ Reglas, sobre velas cerradas (en el mensual cuenta la vela en curso, como en Met
    verde dan 2; decrecientes con la SMA20 roja, 4.
 7. **Calidad como filtro** (no cambia la etapa): una 2 o una 4 está validada si cierra al lado correcto
    de la SMA20 en el 95 % de sus velas, predominan las velas de su color y sus pivotes van en orden.
-   Si no, sale «sin validar» y no cuenta para los semáforos. Ejemplo: AAVE mensual sigue en 2 desde
+   Si no, sale «sin validar» y no cuenta para el semáforo de largo plazo. Ejemplo: AAVE mensual sigue en 2 desde
    nov-2024 porque ningún cierre ha perdido su último mínimo relevante (una mecha), con el precio un
    76 % por debajo; sale «sin validar».
 
-**Semáforos** (`power4.lights`): largo plazo = mensual + semanal; swing = semanal + diario. Alcista
-con los dos en 2 validada, bajista con los dos en 4 validada; si no, quieto («siéntate sobre las
-manos»). En pools son solo contexto; en Aave y perpetuos, referencia de dirección. El marco de 6 h
+**Semáforos** (`power4.lights`): largo plazo = mensual + semanal, alcista con los dos en 2 validada y
+bajista con los dos en 4 validada; swing = semanal + diario, alcista con los dos en 2 y bajista con
+los dos en 4, validadas o no; si no, quieto («siéntate sobre las manos»). El swing no exige validez
+desde el 3-dic-2026: con el histórico (6 monedas desde 2017, día a día), con el filtro se encendía el
+3 % de los días y se apagaba a los 7 de mediana; sin él, el 13 % y 24 días, y su ventaja sobre
+«quieto» se sostuvo en 2017-22 y en 2022-26. El swing bajista no separó con ninguna variante: no es
+señal para cortos. En pools son solo contexto; en Aave y perpetuos, referencia de dirección. El marco de 6 h
 ya no se calcula: no forma parte de ninguna pareja.
 
 Con el histórico (6 monedas, 2-dic-2026): ningún salto de etapa; unos 0,5 cambios al año en mensual,

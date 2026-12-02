@@ -214,7 +214,7 @@ def matrix_html(assets: list[AssetResult], changes: list[dict]) -> str:
             f'<div class="wrap"><table class="matrix"><thead><tr><th>Valor</th>{heads}'
             f'<th>Pool (D · S · M)</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
             '<p class="muted">Etapa con velas cerradas; «si cerrara hoy» solo aparece cuando la vela en curso '
-            'la cambiaría. «Power4»: la etapa según el manual de Power 4 (ciclo sin saltos, cambios a cierre sobre pivotes de 3 velas), para comparar; «sin validar» si la E2 o E4 aún no cumple su descripción. Semáforos: largo plazo = mensual + semanal, swing = semanal + diario; alcista o bajista solo con los dos en E2 o E4 validada. «nuevo»: cambió desde la ejecución anterior. Pool, en dos pasos: el color es el '
+            'la cambiaría. «Power4»: la etapa según el manual de Power 4 (ciclo sin saltos, cambios a cierre sobre pivotes de 3 velas), para comparar; «sin validar» si la E2 o E4 aún no cumple su descripción. Semáforos: largo plazo = mensual + semanal, swing = semanal + diario; alcista o bajista con los dos en E2 o E4 (validadas en el largo plazo). «nuevo»: cambió desde la ejecución anterior. Pool, en dos pasos: el color es el '
             'paso 1, si la etapa permite un rango diario (D), semanal (S) y mensual (M) (verde apta, naranja '
             'precaución); ✓ y «decisión» son el paso 2, si /pool lo propondría hoy (neto positivo con margen '
             'de seguridad y por encima de depositar los mismos tokens en Aave). Abre un pool solo con ✓; '

@@ -86,7 +86,7 @@ def power4_text(r: TimeframeResult) -> str:
 POWER4_NOTE = ("Power4: la etapa según el manual de Power 4, para comparar (ciclo 1 → 2 → 3 → 4 sin saltos, "
                "cambios solo a cierre sobre máximos y mínimos relevantes de 3 velas a cada lado, y "
                "cancelación de una base o un techo que fallan). Una E2 o E4 «sin validar» no cumple aún "
-               "su descripción y no cuenta para los semáforos. Como MetaPro, en el mensual cuenta la vela "
+               "su descripción y no cuenta para el semáforo de largo plazo (el swing no exige validez). Como MetaPro, en el mensual cuenta la vela "
                "en curso.")
 
 

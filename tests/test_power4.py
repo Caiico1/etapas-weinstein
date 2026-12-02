@@ -164,6 +164,10 @@ def test_alignment_and_lights():
     s = power4.lights({"1M": (4, True), "1w": (4, True), "1d": (2, False)})
     assert s["largo"] == ("bajista", "mensual en 4 y semanal en 4")
     assert s["swing"] == ("quieto", "semanal en 4 y diario en 2 sin validar")
+    # El swing no exige validez (3-dic-2026); el largo plazo sí
+    s = power4.lights({"1M": (2, False), "1w": (2, True), "1d": (2, False)})
+    assert s["largo"][0] == "quieto"
+    assert s["swing"] == ("alcista", "semanal en 2 y diario en 2 sin validar")
 
 
 def test_power4_change_is_reported():
@@ -176,10 +180,11 @@ def test_power4_change_is_reported():
 
 def test_light_change_is_reported():
     tf = lambda p4, ok: {"etapa": 3, "transicion": "", "power4": p4, "power4_valida": ok}
-    prev = {"BTC": {"1M": tf(4, True), "1w": tf(4, True), "1d": tf(4, False)}}
-    curr = {"BTC": {"1M": tf(4, True), "1w": tf(4, True), "1d": tf(4, True)}}
+    prev = {"BTC": {"1M": tf(4, False), "1w": tf(4, True), "1d": tf(3, None)}}
+    curr = {"BTC": {"1M": tf(4, True), "1w": tf(4, True), "1d": tf(4, False)}}
     assert [a["texto"] for a in light_alerts(prev, curr)] == [
-        "semáforo Power4 swing: quieto → bajista (semanal en 4 y diario en 4)"]
+        "semáforo Power4 largo plazo: quieto → bajista (mensual en 4 y semanal en 4)",
+        "semáforo Power4 swing: quieto → bajista (semanal en 4 y diario en 4 sin validar)"]
     for v in prev["BTC"].values():                        # instantánea anterior sin «power4_valida»
         v.pop("power4_valida")
     assert light_alerts(prev, curr) == []
