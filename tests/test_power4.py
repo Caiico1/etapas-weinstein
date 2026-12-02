@@ -40,38 +40,76 @@ def test_uptrend_is_advance_and_downtrend_decline():
     assert power4.latest(_df(np.linspace(200, 100, 80)), 3)[0] == 4
 
 
-def test_decline_holds_until_three_closes_above_sma20():
-    down = np.linspace(200, 100, 80)
-    # Rebote corto: el cierre supera la SMA20 (~112) pero no la SMA40 (~125), ni 3 veces seguidas
-    one = np.concatenate([down, [120, 105]])
-    st = power4.classify(_df(one), 3)
-    assert st["p4"].iloc[-2] == 4 and st["above"].iloc[-2] == 1
-    three = np.concatenate([down, [120, 121, 122]])
-    assert power4.classify(_df(three), 3)["p4"].iloc[-1] == 1
+def _zigzag(start, step, waves=14):
+    """Tendencia con ondas (5 velas a favor, 3 en contra) para que haya máximos y mínimos relevantes."""
+    out, p = [], start
+    for _ in range(waves):
+        for d in [step] * 5 + [-step * 0.6] * 3:
+            p += d
+            out.append(p)
+    return np.array(out)
 
 
-def test_decline_ends_closing_above_both_averages():
-    """JUP 6H (17-nov-2026): cierre sobre la SMA20 y la SMA40 con la SMA20 sin bajar ⇒ 1."""
-    st = power4.classify(_df(np.concatenate([np.linspace(200, 100, 80), [140]])), 3)
-    assert st["p4"].iloc[-1] == 1 and st["how"].iloc[-1] == "medias"
+def test_relevant_needs_three_strictly_lower_each_side():
+    close = np.array([10, 11, 12, 15, 12, 11, 10, 9, 10, 11, 12, 12, 11, 10, 9], dtype=float)
+    ph, pl = power4.relevant(_df(close), 3)
+    assert ph.iloc[3] and not ph.iloc[10] and not ph.iloc[11]   # 12-12: empate, no es relevante
+    assert pl.iloc[7]
 
 
-def test_accumulation_needs_entry_low_broken_to_decline():
-    """SOL mensual (17-nov-2026): en 1, las condiciones de 4 no bastan; hay que perder el mínimo
-    de la vela que abrió la etapa 1."""
-    def run(last):
-        df = _df(np.concatenate([np.linspace(200, 100, 80), [140, last]]))
-        df.iloc[-2, df.columns.get_loc("low")] = 90.0   # la vela que abre la etapa 1 deja mecha hasta 90
-        return power4.classify(df, 3)["p4"].iloc[-2:].tolist()
+def test_decline_ends_only_on_close_above_last_relevant_high():
+    down = _zigzag(300, -3)
+    hist = power4.classify(_df(down), 3)
+    assert hist["p4"].iloc[-1] == 4
+    ph = hist["ph"].iloc[-1]
+    assert down[-1] < ph
+    # Mecha por encima del máximo relevante, cierre por debajo: sigue en 4
+    wick = _df(np.concatenate([down, [ph * 0.995]]))
+    wick.iloc[-1, wick.columns.get_loc("high")] = ph * 1.02
+    assert power4.classify(wick, 3)["p4"].iloc[-1] == 4
+    # Cierre por encima: pasa a 1 en esa vela
+    st = power4.classify(_df(np.concatenate([down, [ph * 1.005]])), 3)
+    assert st["p4"].iloc[-1] == 1 and st["how"].iloc[-1] == "max"
 
-    assert run(100) == [1, 1]     # bajo las dos medias y la SMA20 bajando, pero sobre 90
-    assert run(85) == [1, 4]
+
+def test_accumulation_returns_to_decline_only_below_last_relevant_low():
+    """BTC 6H (1-dic-2026): con medias casi planas, la 1 no vuelve a 4 sin perder el mínimo."""
+    down = _zigzag(300, -3)
+    hist = power4.classify(_df(down), 3)
+    base = np.concatenate([down, [hist["ph"].iloc[-1] * 1.005]])   # abre la etapa 1
+    pl = power4.classify(_df(base), 3)["pl"].iloc[-1]                # mínimo relevante vigente
+    # Recae con las medias bajando, pero sobre el último mínimo relevante: sigue en 1
+    stay = power4.classify(_df(np.concatenate([base, [pl * 1.003] * 3])), 3)
+    assert stay["p4"].iloc[-4] == 1 and (stay["p4"].iloc[-3:] == 1).all()
+    # Cierra bajo el mínimo relevante: vuelve a 4
+    back = power4.classify(_df(np.concatenate([base, [pl * 0.99]])), 3)
+    assert back["p4"].iloc[-1] == 4
 
 
-def test_advance_ends_in_distribution_not_decline():
-    up = np.linspace(100, 200, 80)
-    st = power4.classify(_df(np.concatenate([up, [180, 179, 178]])), 3)["p4"]
-    assert st.iloc[-1] == 3
+def test_advance_ends_in_distribution_on_close_below_last_relevant_low():
+    up = _zigzag(100, 3)
+    hist = power4.classify(_df(up), 3)
+    assert hist["p4"].iloc[-1] == 2
+    pl = hist["pl"].iloc[-1]
+    st = power4.classify(_df(np.concatenate([up, [pl * 0.995]])), 3)
+    assert st["p4"].iloc[-1] == 3 and st["how"].iloc[-1] == "min"
+
+
+def test_stage_two_needs_both_averages_rising_and_sma20_above():
+    """Rebote corto tras una caída: el precio sube sobre las medias pero la SMA40 sigue bajando."""
+    st = power4.classify(_df(np.concatenate([np.linspace(200, 100, 80), np.linspace(100, 125, 6)])), 3)
+    assert st["p4"].iloc[-1] in (1, 4)
+    assert (st["p4"].iloc[-6:] != 2).all()
+
+
+def test_validation_of_clean_trends():
+    up = _df(np.linspace(100, 200, 80))
+    up["open"] = up["close"] * 0.995                      # todas verdes
+    ok, text = power4.validate(up, power4.classify(up, 3), 3)
+    assert ok and "Etapa 2 validada" in text
+    up["open"] = up["close"] * 1.005                      # todas rojas: no valida la 2
+    ok, text = power4.validate(up, power4.classify(up, 3), 3)
+    assert ok is False and "velas verdes solo el 0%" in text
 
 
 def test_reason_mentions_rule():

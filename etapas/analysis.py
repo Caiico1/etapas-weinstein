@@ -202,7 +202,7 @@ def analyze_candles(candles: Candles, cfg: TimeframeConfig, provisional: bool = 
     res.history, res.candles = hist, df
     res.last_price = _f(candles.current["close"]) if candles.current is not None else res.price
     res.power4, res.power4_reason = power4.latest(
-        df, cfg.pivot_window, candles.current if cfg.key in power4.LIVE else None)
+        df, power4.PIVOT_K, candles.current if cfg.key in power4.LIVE else None)
     if res.status == "ok":
         low, high = expected_range(df, hist["atr"], RANGE_QUANTILE, cfg.range_lookback)
         res.est_low, res.est_high, res.est_period = _f(low), _f(high), cfg.period_name
@@ -228,7 +228,7 @@ def _power4_month_to_date(results: dict) -> None:
     else:
         cur = pd.Series({"open": days["open"].iloc[0], "high": days["high"].max(), "low": days["low"].min(),
                          "close": days["close"].iloc[-1], "volume": days["volume"].sum()}, name=month)
-    m.power4, m.power4_reason = power4.latest(m.candles, TIMEFRAMES["1M"].pivot_window, cur)
+    m.power4, m.power4_reason = power4.latest(m.candles, power4.PIVOT_K, cur)
 
 
 def analyze_symbol(symbol: str, provisional: bool = True,
@@ -259,7 +259,7 @@ def analyze_symbol(symbol: str, provisional: bool = True,
     if kind == "cripto" and not error:
         try:
             c6 = fetch(ticker, TF_6H)
-            stage, why = power4.latest(c6.df, TF_6H.pivot_window)
+            stage, why = power4.latest(c6.df, power4.PIVOT_K)
             asset.power4_6h = (stage, why) if stage is not None else None
         except Exception:  # el 6H es un complemento: si falla, el informe sigue sin él
             pass

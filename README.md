@@ -688,21 +688,30 @@ de MetaPro Academy (`etapas/power4.py`), en consola, en el HTML de cada activo y
 la rutina. El historial la guarda y avisa de sus cambios («Power4 4 → 1»). Solo informa: no
 interviene en la etapa de Weinstein, en el paso 1 de liquidez ni en ninguna decisión.
 
-Reglas, sobre velas cerradas (deducidas de cómo explica MetaPro sus etapas, no de su código):
+Reglas (versión estricta del método, fijada el 2-dic-2026), sobre velas cerradas:
 
-- Entra en **2 (Avance)** con el cierre sobre la SMA20 y la SMA40 y la SMA20 subiendo; en
-  **4 (Declive)**, con el cierre bajo ambas y la SMA20 bajando.
-- La 2 se mantiene hasta que el cierre pierde el último mínimo relevante o hay 3 cierres seguidos
-  bajo la SMA20; entonces pasa a **3 (Distribución)**. La 4, hasta que supera el último máximo
-  relevante o hay 3 cierres seguidos sobre la SMA20; entonces pasa a **1 (Acumulación)**.
-- Desde 1 o 3, la primera vela que cumple las condiciones de 2 o de 4 entra en esa etapa.
-- Máximo o mínimo relevante: el último pivote confirmado con la ventana del marco.
+1. **Medias**: entra en **2 (Avance)** con la SMA20 y la SMA40 subiendo y la SMA20 sobre la SMA40;
+   en **4 (Declive)**, con las dos bajando y la SMA20 bajo la SMA40. Las etapas 1 y 3 son la
+   transición: la SMA20 se aplana y el precio la cruza arriba y abajo.
+2. **Máximo relevante**: vela cuyo máximo supera los de las 3 velas de su izquierda y las 3 de su
+   derecha (un empate no cuenta). **Mínimo relevante**: igual con los mínimos, mecha incluida.
+   Ventana de 3 en todos los marcos.
+3. **Validación** (se informa, no cambia la etapa): la 2 se da por validada con mínimos relevantes
+   estrictamente crecientes, cierre sobre la SMA20 en el 95 % de sus velas y más velas verdes que
+   rojas; la 4, con lo simétrico. En 1 y 3 se dice cuántas veces ha cruzado el precio la SMA20.
+4. **Cambio de etapa, solo a cierre**: de 2 a 3 en la vela que cierra bajo el último mínimo
+   relevante; de 4 a 1 en la que cierra sobre el último máximo relevante. Una mecha no basta. Si
+   las medias pasan a cumplir las condiciones contrarias antes de romper ese nivel, también pasa a
+   3 (o a 1): nunca de 2 a 4 directamente. Desde 1, la primera vela con las medias de 2 entra en
+   2; volver a 4 exige además cerrar bajo el último mínimo relevante. Desde 3, a 4 con las medias
+   de 4; volver a 2 exige además cerrar sobre el último máximo relevante. Sin esa exigencia, con
+   medias casi planas BTC 6H volvía de 1 a 4 a las dos velas (1-dic-2026).
 
-Con estas reglas salen las etapas de las capturas de MetaPro del 21-oct-2026 a las 20 h
-(mensual/semanal/diario): ETH 4/2/4 y BTC 1/2/4. Weinstein daba ETH 4/2/3 y BTC 4/2/2. Las
-diferencias vienen de las medias: Power4 usa la SMA20/40 en todos los marcos, sin umbral de
-pendiente, y cambia antes. Weinstein usa SMA10 mensual, SMA30 semanal y SMA50 diaria, y exige
-que la pendiente supere un umbral para hablar de etapa 2 o 4.
+Hasta el 2-dic-2026 las reglas estaban ajustadas para reproducir las capturas de MetaPro (también
+salía de 2 o de 4 con 3 cierres seguidos al otro lado de la SMA20, de 1 a 4 exigía perder el mínimo
+de la vela que abrió la etapa 1 y la ventana del pivote dependía del marco). Con ellas coincidían
+las 24 casillas de MetaPro del 17-nov-2026; con las estrictas puede discrepar en algunos marcos.
+La validación de abajo se hizo con las reglas anteriores.
 
 ### ¿Decide mejor que Weinstein? (validación, oct-2026)
 

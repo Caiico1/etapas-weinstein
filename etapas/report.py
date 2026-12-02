@@ -80,8 +80,9 @@ def power4_text(r: TimeframeResult) -> str:
     return "—" if r.power4 is None else f"{r.power4} · {power4.NAMES[r.power4]}"
 
 
-POWER4_NOTE = ("Power4: la etapa con las reglas de MetaPro (SMA20 y SMA40, último máximo o mínimo "
-               "relevante, 3 cierres al otro lado de la SMA20), para comparar. Usa medias más cortas "
+POWER4_NOTE = ("Power4: la etapa con el método de MetaPro en versión estricta (pendiente y cruce de la "
+               "SMA20 y la SMA40; cambio de 2 a 3 o de 4 a 1 solo con un cierre más allá del último "
+               "mínimo o máximo relevante de 3 velas a cada lado), para comparar. Usa medias más cortas "
                "que Weinstein y cambia antes. Como MetaPro, en el mensual cuenta la vela en curso, y "
                "añade el marco de 6 h, que Weinstein no calcula.")
 

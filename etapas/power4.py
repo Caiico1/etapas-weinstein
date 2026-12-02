@@ -1,30 +1,32 @@
-"""Etapa según el sistema Power4 de MetaPro Academy, para compararla con la de Weinstein.
+"""Etapa según el método Power4 (MetaPro Academy, sobre el ciclo de 4 etapas de Weinstein), con las
+reglas estrictas que fijó Javier el 2-dic-2026, para compararla con la etapa de Weinstein.
 
-Reglas (de cómo MetaPro explica sus etapas), sobre velas cerradas:
-  - Entra en 2 (Avance) con el cierre sobre la SMA20 y la SMA40 y la SMA20 subiendo.
-  - Entra en 4 (Declive) con el cierre bajo la SMA20 y la SMA40 y la SMA20 bajando.
-  - La 2 se mantiene hasta que el cierre pierde el último mínimo relevante o hay 3 cierres
-    seguidos bajo la SMA20; entonces pasa a 3 (Distribución).
-  - La 4 se mantiene hasta que el cierre supera el último máximo relevante o hay 3 cierres
-    seguidos sobre la SMA20; entonces pasa a 1 (Acumulación).
-  - Desde 1 o 3, la siguiente vela que cumpla las condiciones de 2 o de 4 entra en esa etapa.
-  - Antes de la primera señal, «Rango» (0).
-Máximo/mínimo relevante: el último pivote confirmado con la ventana del marco (indicators.pivots).
-Con estas reglas salen las etapas de las capturas de MetaPro del 21-oct-2026 a las 20 h:
-ETH 4/2/4 y BTC 1/2/4 (mensual/semanal/diario).
+1. Medias: SMA20 y SMA40, pendiente de una vela a otra.
+   - 2 (Avance): las dos medias suben y la SMA20 está sobre la SMA40.
+   - 4 (Declive): las dos medias bajan y la SMA20 está bajo la SMA40.
+   - 1 y 3: transición; la SMA20 se aplana y el precio la cruza arriba y abajo.
+2. Máximo relevante: vela cuyo máximo supera los máximos de las 3 velas de su izquierda y de las 3
+   de su derecha (estricto). Mínimo relevante: igual con los mínimos, mecha incluida. Ventana de 3
+   en todos los marcos; se conoce 3 velas después.
+3. Validación (informativa, no cambia la etapa): en 2, mínimos relevantes estrictamente crecientes,
+   cierre sobre la SMA20 el 95 % de las velas de la etapa y más velas verdes que rojas; en 4, lo
+   simétrico. En 1 y 3, cuántas veces cruza el precio la SMA20.
+4. Cambio de etapa solo por cierre (nunca por mecha):
+   - De 2 a 3: la vela que cierra bajo el último mínimo relevante.
+   - De 4 a 1: la vela que cierra sobre el último máximo relevante.
+   - Salvaguarda: si estando en 2 las medias pasan a cumplir las condiciones de 4 sin haber perdido
+     el mínimo, pasa a 3 (nunca de 2 a 4 directamente); lo simétrico de 4 a 1.
+   - Desde 1, la primera vela con las medias de 2 entra en 2; para volver a 4 hace falta, además de
+     las medias de 4, cerrar bajo el último mínimo relevante (así unas medias casi planas no
+     devuelven la base a 4 a las dos velas). Simétrico desde 3: a 4 con las medias de 4, y a 2 con
+     las medias de 2 y un cierre sobre el último máximo relevante.
+   - Antes de la primera señal, «Rango» (0).
+Con menos de 40 velas no hay SMA40: «Posible E4/E2 (incipiente)» según la pendiente de la SMA20.
+Como MetaPro, en el mensual cuenta el mes en curso hasta el último cierre diario (LIVE).
 
-Ajustes del 17-nov-2026, con la portada de MetaPro y las tarjetas de cada marco (BTC, ETH, SOL, UNI,
-JUP y AAVE en mensual, semanal, diario y 6H): coinciden las 24 casillas (antes 15 de 18).
-  - Datos: los cierres de MetaPro son los de Binance al céntimo. Semanal, diario y 6H usan velas
-    cerradas; la SMA20 semanal que cita es la de velas cerradas (BTC 73.915, ETH 2.227).
-  - Mensual: cuenta el mes en curso hasta el último cierre diario («Cierre Mensual» = cierre de
-    ayer). Así BTC pasó de 1 a 4 en noviembre sin que cerrara ninguna vela mensual.
-  - Con menos de 40 velas no hay SMA40 ni etapa confirmada: «Posible E4 (incipiente)» o E2 según
-    la pendiente de la SMA20 (JUP mensual).
-  - Salida de 4 a 1 también con el cierre sobre la SMA20 y la SMA40 y la SMA20 sin bajar («media de
-    20 plana… se mantiene el contexto bajista previo», JUP 6H). Simétrico de 2 a 3.
-  - De 1 a 4 hace falta, además de las condiciones de 4, cerrar bajo el mínimo de la vela que abrió
-    la etapa 1 (BTC mensual lo perdió, 74.968; SOL mensual no, 70,58). Simétrico de 3 a 2.
+Antes del 2-dic-2026 las reglas estaban ajustadas para reproducir las capturas de MetaPro (3 cierres
+seguidos al otro lado de la SMA20, mínimo de la vela que abrió la etapa 1, ventana de pivote por
+marco); con las estrictas puede discrepar de MetaPro en algunos marcos.
 """
 import numpy as np
 import pandas as pd
@@ -32,68 +34,120 @@ import pandas as pd
 from . import indicators as ind
 
 FAST, SLOW = 20, 40
-CLOSES = 3          # cierres seguidos al otro lado de la SMA20 que terminan la etapa 2 o 4
+PIVOT_K = 3         # velas a cada lado de un máximo o mínimo relevante, en todos los marcos
+VALID_PCT = 0.95    # parte de las velas de la etapa al lado correcto de la SMA20 para validarla
 LIVE = {"1M"}       # marcos en que MetaPro cuenta la vela en curso
 NAMES = {0: "Rango", 1: "Acumulación", 2: "Avance", 3: "Distribución", 4: "Declive"}
 
 
-def classify(df: pd.DataFrame, pivot_k: int) -> pd.DataFrame:
-    """Etapa Power4 de cada vela, con las medias, el pivote vigente y la racha de cierres."""
+def relevant(df: pd.DataFrame, k: int = PIVOT_K) -> tuple[pd.Series, pd.Series]:
+    """Máximos y mínimos relevantes: extremo estricto frente a las k velas de cada lado."""
+    high, low = df["high"], df["low"]
+    left_h, right_h = high.shift(1).rolling(k).max(), high[::-1].shift(1).rolling(k).max()[::-1]
+    left_l, right_l = low.shift(1).rolling(k).min(), low[::-1].shift(1).rolling(k).min()[::-1]
+    return ((high > left_h) & (high > right_h)).fillna(False),         ((low < left_l) & (low < right_l)).fillna(False)
+
+
+def _last_confirmed(flags: pd.Series, values: pd.Series, k: int) -> np.ndarray:
+    """Para cada vela, el último pivote ya confirmado antes de ella (formado k velas antes o más)."""
+    lvl = values.where(flags).ffill()
+    return lvl.shift(k + 1).to_numpy()
+
+
+def classify(df: pd.DataFrame, pivot_k: int = PIVOT_K) -> pd.DataFrame:
+    """Etapa Power4 de cada vela, con las medias y el último máximo y mínimo relevante vigentes."""
     close = df["close"]
     s20, s40 = ind.sma(close, FAST), ind.sma(close, SLOW)
-    st = ind.structure(df, pivot_k)
-    # Pivote vigente antes de la vela: la propia vela no puede ser su máximo relevante
-    ph, pl = st["last_ph"].shift(1).to_numpy(), st["last_pl"].shift(1).to_numpy()
-    c, f, s, d = close.to_numpy(), s20.to_numpy(), s40.to_numpy(), s20.diff().to_numpy()
-    hi, lo = df["high"].to_numpy(), df["low"].to_numpy()
+    is_ph, is_pl = relevant(df, pivot_k)
+    # Pivote vigente antes de la vela: un pivote en c se confirma al cerrar c + k
+    ph = _last_confirmed(is_ph, df["high"], pivot_k)
+    pl = _last_confirmed(is_pl, df["low"], pivot_k)
+    c, f, s = close.to_numpy(), s20.to_numpy(), s40.to_numpy()
+    df_, ds = s20.diff().to_numpy(), s40.diff().to_numpy()
     n = len(df)
-    stage, above, below = np.zeros(n, dtype=int), np.zeros(n, dtype=int), np.zeros(n, dtype=int)
+    stage = np.zeros(n, dtype=int)
     how = np.full(n, "", dtype=object)
-    base = np.full(n, np.nan)   # en 1: mínimo de la vela que abrió la etapa; en 3: su máximo
-    cur = a = b = 0
-    lvl = np.nan
+    cur = 0
     for t in range(n):
-        if np.isnan(s[t]):
+        if np.isnan(ds[t]):
             continue
-        a = a + 1 if c[t] > f[t] else 0
-        b = b + 1 if c[t] < f[t] else 0
-        over, under = c[t] > f[t] and c[t] > s[t], c[t] < f[t] and c[t] < s[t]
-        bull, bear = over and d[t] > 0, under and d[t] < 0
+        bull = df_[t] > 0 and ds[t] > 0 and f[t] > s[t]
+        bear = df_[t] < 0 and ds[t] < 0 and f[t] < s[t]
         prev, why = cur, ""
         if cur == 2:
             if not np.isnan(pl[t]) and c[t] < pl[t]:
                 cur, why = 3, "min"
-            elif b >= CLOSES:
-                cur, why = 3, "closes"
-            elif under and d[t] <= 0:
+            elif bear:
                 cur, why = 3, "medias"
         elif cur == 4:
             if not np.isnan(ph[t]) and c[t] > ph[t]:
                 cur, why = 1, "max"
-            elif a >= CLOSES:
-                cur, why = 1, "closes"
-            elif over and d[t] >= 0:
+            elif bull:
                 cur, why = 1, "medias"
         elif cur == 1:
             if bull:
                 cur, why = 2, "avance"
-            elif bear and c[t] < lvl:
-                cur, why = 4, "base"
+            elif bear and (np.isnan(pl[t]) or c[t] < pl[t]):
+                cur, why = 4, "declive"
         elif cur == 3:
             if bear:
                 cur, why = 4, "declive"
-            elif bull and c[t] > lvl:
-                cur, why = 2, "base"
+            elif bull and (np.isnan(ph[t]) or c[t] > ph[t]):
+                cur, why = 2, "avance"
         elif bull:
             cur, why = 2, "avance"
         elif bear:
             cur, why = 4, "declive"
-        if cur != prev:
-            lvl = lo[t] if cur == 1 else hi[t] if cur == 3 else np.nan
-        stage[t], above[t], below[t], how[t], base[t] = cur, a, b, why, lvl
+        stage[t], how[t] = cur, (why if cur != prev else "")
     return pd.DataFrame({"p4": stage, "sma20": s20, "sma40": s40, "sma20_diff": s20.diff(),
-                         "ph": ph, "pl": pl, "above": above, "below": below, "how": how,
-                         "base": base}, index=df.index)
+                         "sma40_diff": s40.diff(), "ph": ph, "pl": pl, "how": how,
+                         "is_ph": is_ph.to_numpy(), "is_pl": is_pl.to_numpy()}, index=df.index)
+
+
+def _start(st: np.ndarray) -> int:
+    """Primera vela de la etapa actual."""
+    t = len(st) - 1
+    while t > 0 and st[t - 1] == st[t]:
+        t -= 1
+    return t
+
+
+def validate(df: pd.DataFrame, hist: pd.DataFrame, k: int = PIVOT_K) -> tuple[bool | None, str]:
+    """Paso 3: ¿la estructura de la etapa actual cumple sus parámetros? (None en 0, 1 y 3)."""
+    st = hist["p4"].to_numpy()
+    t0, cur = _start(st), int(st[-1])
+    seg, h = df.iloc[t0:], hist.iloc[t0:]
+    n = len(seg)
+    side = (seg["close"] > h["sma20"]) if cur == 2 else (seg["close"] < h["sma20"])
+    cross = int((np.sign(seg["close"] - h["sma20"]).diff().fillna(0) != 0).sum())
+    if cur in (1, 3):
+        word = "suelo" if cur == 1 else "techo"
+        return None, (f"Transición ({word}): el precio ha cruzado la SMA20 {cross} veces en las "
+                      f"{n} velas de la etapa.")
+    if cur not in (2, 4):
+        return None, ""
+    pct = float(side.mean())
+    green = float((seg["close"] > seg["open"]).mean())
+    candles = green if cur == 2 else 1 - green
+    # Pivotes formados dentro de la etapa y ya confirmados
+    col, src = ("is_pl", "low") if cur == 2 else ("is_ph", "high")
+    pts = seg[src][h[col].to_numpy() & (np.arange(n) < n - k)].to_numpy()
+    mono = len(pts) < 2 or bool(np.all(np.diff(pts) > 0) if cur == 2 else np.all(np.diff(pts) < 0))
+    lado, color = ("sobre", "verdes") if cur == 2 else ("bajo", "rojas")
+    rel = "mínimos relevantes crecientes" if cur == 2 else "máximos relevantes decrecientes"
+    fails = []
+    if pct < VALID_PCT:
+        fails.append(f"cierre {lado} la SMA20 solo el {pct:.0%} de las velas (pide {VALID_PCT:.0%})")
+    if candles <= 0.5:
+        fails.append(f"velas {color} solo el {candles:.0%}")
+    if not mono:
+        fails.append(f"{rel} rotos")
+    detail = (f"{n} velas en la etapa: cierre {lado} la SMA20 el {pct:.0%}, velas {color} el "
+              f"{candles:.0%}, {len(pts)} {rel.split()[0]} relevantes"
+              f"{' en orden' if mono and len(pts) >= 2 else ''}.")
+    if fails:
+        return False, f"Etapa {cur} sin validar: " + "; ".join(fails) + ". " + detail
+    return True, f"Etapa {cur} validada. " + detail
 
 
 def _p(x: float) -> str:
@@ -101,49 +155,49 @@ def _p(x: float) -> str:
 
 
 def reason(row: pd.Series, close: float) -> str:
-    """Por qué está en esa etapa, en el estilo de MetaPro."""
+    """Por qué está en esa etapa (pasos 1 y 4)."""
     st = int(row["p4"])
     f, s = row["sma20"], row["sma40"]
     side = lambda m: "sobre" if close > m else "bajo"
-    trend = "al alza" if row["sma20_diff"] > 0 else "a la baja" if row["sma20_diff"] < 0 else "plana"
+    trend = lambda d: "al alza" if d > 0 else "a la baja" if d < 0 else "plana"
     medias = (f"Precio {side(f)} la SMA20 ({_p(f)}) y {side(s)} la SMA40 ({_p(s)}); "
-              f"la SMA20 va {trend}.")
+              f"SMA20 {trend(row['sma20_diff'])} y {'sobre' if f > s else 'bajo'} la SMA40, "
+              f"SMA40 {trend(row['sma40_diff'])}.")
     if st == 4:
         lvl = f" ({_p(row['ph'])})" if not pd.isna(row["ph"]) else ""
-        return (f"Mantiene la etapa: no ha superado el último máximo relevante{lvl} ni tiene "
-                f"{CLOSES} cierres sobre la SMA20 (lleva {int(row['above'])}). " + medias)
+        return (f"Mantiene la etapa: ningún cierre ha superado el último máximo relevante{lvl}. "
+                + medias)
     if st == 2:
         lvl = f" ({_p(row['pl'])})" if not pd.isna(row["pl"]) else ""
-        return (f"Mantiene la etapa: no ha perdido el último mínimo relevante{lvl} ni tiene "
-                f"{CLOSES} cierres bajo la SMA20 (lleva {int(row['below'])}). " + medias)
+        return f"Mantiene la etapa: ningún cierre ha perdido el último mínimo relevante{lvl}. " + medias
     if st == 1:
-        return (f"Pasa a 2 con el precio sobre la SMA20 y la SMA40 y la SMA20 al alza; a 4 con el "
-                f"precio bajo ambas, la SMA20 a la baja y un cierre bajo el mínimo de la vela que abrió "
-                f"la etapa 1 ({_p(row['base'])}). " + medias)
+        lvl = f" ({_p(row['pl'])})" if not pd.isna(row["pl"]) else ""
+        return ("Pasa a 2 con las dos medias al alza y la SMA20 sobre la SMA40; vuelve a 4 con las "
+                f"dos a la baja, la SMA20 bajo la SMA40 y un cierre bajo el último mínimo relevante{lvl}. "
+                + medias)
     if st == 3:
-        return (f"Pasa a 4 con el precio bajo la SMA20 y la SMA40 y la SMA20 a la baja; a 2 con el "
-                f"precio sobre ambas, la SMA20 al alza y un cierre sobre el máximo de la vela que abrió "
-                f"la etapa 3 ({_p(row['base'])}). " + medias)
+        lvl = f" ({_p(row['ph'])})" if not pd.isna(row["ph"]) else ""
+        return ("Pasa a 4 con las dos medias a la baja y la SMA20 bajo la SMA40; vuelve a 2 con las "
+                f"dos al alza, la SMA20 sobre la SMA40 y un cierre sobre el último máximo relevante{lvl}. "
+                + medias)
     return "Aún sin señal de avance ni de declive. " + medias
 
 
-def _entry(hist: pd.DataFrame, close: pd.Series) -> str:
-    """Cómo salió de la etapa 2 o 4 la vela que abrió la 3 o la 1 actual."""
+def _entry(hist: pd.DataFrame) -> str:
+    """Cómo salió de la etapa 2 o 4 la vela que abrió la 3 o la 1 actual (paso 4)."""
     st = hist["p4"].to_numpy()
-    t = len(st) - 1
-    while t > 0 and st[t - 1] == st[t]:
-        t -= 1
+    t = _start(st)
     if t == 0:
         return ""
-    row, when = hist.iloc[t], hist.index[t].strftime("%Y-%m-%d")
+    row, when = hist.iloc[t], hist.index[t].strftime("%Y-%m-%d %H:%M").removesuffix(" 00:00")
     if st[t] == 1:
-        how = {"max": f"superó el último máximo relevante ({_p(row['ph'])})",
-               "closes": f"hizo {CLOSES} cierres sobre la SMA20",
-               "medias": "cerró sobre la SMA20 y la SMA40 con la SMA20 sin bajar"}.get(row["how"], "")
+        how = {"max": f"cerró sobre el último máximo relevante ({_p(row['ph'])})",
+               "medias": "las medias giraron al alza antes de superar el último máximo relevante"
+               }.get(row["how"], "")
         return f"Salió de la etapa 4 en la vela del {when}: {how}. " if how else ""
-    how = {"min": f"perdió el último mínimo relevante ({_p(row['pl'])})",
-           "closes": f"hizo {CLOSES} cierres bajo la SMA20",
-           "medias": "cerró bajo la SMA20 y la SMA40 con la SMA20 sin subir"}.get(row["how"], "")
+    how = {"min": f"cerró bajo el último mínimo relevante ({_p(row['pl'])})",
+           "medias": "las medias giraron a la baja antes de perder el último mínimo relevante"
+           }.get(row["how"], "")
     return f"Salió de la etapa 2 en la vela del {when}: {how}. " if how else ""
 
 
@@ -179,7 +233,8 @@ def incipient(close: pd.Series) -> tuple[int, str]:
                 f"(menos de {SLOW} velas, sin SMA40). Precio {side} la SMA20 ({_p(f)}).")
 
 
-def latest(df: pd.DataFrame, pivot_k: int, current: pd.Series | None = None) -> tuple[int | None, str]:
+def latest(df: pd.DataFrame, pivot_k: int = PIVOT_K,
+           current: pd.Series | None = None) -> tuple[int | None, str]:
     """(etapa, motivo) de la última vela cerrada, o de la vela en curso si se pasa `current` (los
     marcos de LIVE); (None, '') con menos de FAST velas."""
     if current is not None:
@@ -192,5 +247,6 @@ def latest(df: pd.DataFrame, pivot_k: int, current: pd.Series | None = None) -> 
     row = hist.iloc[-1]
     why = reason(row, float(df["close"].iloc[-1]))
     if row["p4"] in (1, 3):
-        why = _entry(hist, df["close"]) + why
-    return int(row["p4"]), why
+        why = _entry(hist) + why
+    _, check = validate(df, hist, pivot_k)
+    return int(row["p4"]), (why + " " + check).strip()
