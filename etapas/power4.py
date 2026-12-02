@@ -271,10 +271,13 @@ def jumps(hist: pd.DataFrame) -> list[tuple]:
 
 
 def divergence(stage: int | None, p4: int | None, close: float | None = None,
-               invalid: float | None = None) -> str | None:
+               invalid: float | None = None, valid: bool | None = None) -> str | None:
     """Aviso cuando Power4 va contra la tendencia de Weinstein: Weinstein en 2 y Power4 en 3 o 4,
     o Weinstein en 4 y Power4 en 1 o 2. Power4, con medias más cortas, suele girar antes; es el
-    momento de revisar, no una señal de cambio (Power4 no predijo mejor en la validación)."""
+    momento de revisar, no una señal de cambio (Power4 no predijo mejor en la validación).
+    Una E2 o E4 de Power4 sin validar (`valid` False) no avisa: no cuenta, como en los semáforos."""
+    if p4 in (2, 4) and valid is False:
+        return None
     if stage == 2 and p4 in (3, 4):
         word, cross, trend = "Alcista", "bajo", "bajista"
     elif stage == 4 and p4 in (1, 2):

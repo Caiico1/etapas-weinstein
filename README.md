@@ -766,7 +766,9 @@ marca con ⚠ en consola y en el HTML del activo, con el nivel que invalidaría 
 y a qué distancia está; la portada de la rutina pone «⚠ discrepa de Weinstein» en la celda. La
 rutina avisa (correo e issue) solo el día en que aparece la discrepancia, no mientras dura. Es
 una señal para revisar, no un cambio de etapa: el 26-oct-2026, BTC diario estaba en Weinstein 2 y
-Power4 4, con el cierre a un 0,4 % del mínimo que invalida la etapa 2.
+Power4 4, con el cierre a un 0,4 % del mínimo que invalida la etapa 2. Una E2 o E4 de Power4 «sin validar» no
+avisa (2-dic-2026), igual que no cuenta para los semáforos: AAVE mensual, en una E2 atascada con
+el precio un 76 % por debajo, ya no sale como «Power4 ya ve tendencia alcista».
 
 Uso recomendado: Weinstein como referencia y Power4 (etapas y semáforos) como aviso temprano para
 revisar una posición.

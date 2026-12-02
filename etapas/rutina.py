@@ -135,9 +135,10 @@ def divergence_alerts(prev: dict, curr: dict) -> list[dict]:
         for k in ORDER:
             new, old = tfs.get(k), prev.get(sym, {}).get(k)
             if not new or (d := power4.divergence(new["etapa"], new.get("power4"), new.get("cierre"),
-                                                  new.get("invalida"))) is None:
+                                                  new.get("invalida"), new.get("power4_valida"))) is None:
                 continue
-            if old and power4.divergence(old["etapa"], old.get("power4")) is not None:
+            if old and power4.divergence(old["etapa"], old.get("power4"),
+                                         valid=old.get("power4_valida")) is not None:
                 continue
             alerts.append({"simbolo": sym, "marco": TIMEFRAMES[k].label, "tipo": "discrepancia",
                            "texto": d[0].lower() + d[1:]})

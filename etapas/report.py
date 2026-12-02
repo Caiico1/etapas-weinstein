@@ -69,7 +69,7 @@ def divergence_text(r: TimeframeResult) -> str | None:
     """Aviso de discrepancia entre la etapa de Weinstein y la de Power4 en un marco."""
     if r.status != "ok":
         return None
-    return power4.divergence(r.stage, r.power4, r.price, r.invalid_level)
+    return power4.divergence(r.stage, r.power4, r.price, r.invalid_level, r.power4_valid)
 
 
 def divergences(asset: AssetResult) -> list[tuple[TimeframeResult, str]]:

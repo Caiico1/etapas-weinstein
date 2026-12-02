@@ -193,3 +193,10 @@ def test_divergence_only_against_the_trend():
     assert "Weinstein en 2 (Alcista) y Power4 en 4 (Declive)" in text
     assert "cierre bajo 79,800 (a 0.4% del cierre)" in text
     assert "sobre" in power4.divergence(4, 1, 100, 110)
+
+
+def test_no_divergence_with_unvalidated_power4():
+    """AAVE mensual (2-dic-2026): Weinstein 4 y Power4 en una E2 atascada sin validar: no avisa."""
+    assert power4.divergence(4, 2, 95.86, 107.73, valid=False) is None
+    assert power4.divergence(4, 2, 95.86, 107.73, valid=True)
+    assert power4.divergence(4, 1, 100, 110, valid=False)          # la 1 no se valida: avisa igual

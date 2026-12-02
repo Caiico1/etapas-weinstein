@@ -102,7 +102,7 @@ def _matrix_cell(r: TimeframeResult, changed: bool) -> str:
         same = " (igual)" if r.power4 == r.stage else ""
         nv = " sin validar" if r.power4 in (2, 4) and r.power4_valid is False else ""
         prov += f'<span class="msub">Power4: E{r.power4} {power4.NAMES[r.power4]}{nv}{same}</span>'
-        if d := power4.divergence(r.stage, r.power4, r.price, r.invalid_level):
+        if d := power4.divergence(r.stage, r.power4, r.price, r.invalid_level, r.power4_valid):
             prov += f'<span class="msub" title="{html.escape(d)}">⚠ discrepa de Weinstein</span>'
     new = '<span class="mnew" title="Cambió desde la ejecución anterior">nuevo</span>' if changed else ""
     title = (f"{r.label}: etapa {r.stage} ({STAGE_NAMES[r.stage]}), confianza {r.confidence_label}"
