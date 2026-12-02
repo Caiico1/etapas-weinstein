@@ -701,8 +701,10 @@ Reglas (versión estricta del método, fijada el 2-dic-2026), sobre velas cerrad
    rojas; la 4, con lo simétrico. En 1 y 3 se dice cuántas veces ha cruzado el precio la SMA20.
 4. **Cambio de etapa, solo a cierre**: de 2 a 3 en la vela que cierra bajo el último mínimo
    relevante; de 4 a 1 en la que cierra sobre el último máximo relevante. Una mecha no basta. Si
-   las medias pasan a cumplir las condiciones contrarias antes de romper ese nivel, también pasa a
-   3 (o a 1): nunca de 2 a 4 directamente. Desde 1, la primera vela con las medias de 2 entra en
+   antes de romper ese nivel cierra bajo las dos medias con la SMA20 sin subir, o las medias pasan
+   a cumplir las condiciones de 4, también pasa a 3 (simétrico de 4 a 1): nunca de 2 a 4
+   directamente. Sin esta salvaguarda, AAVE mensual seguía en 2 con el precio de 315 a 97, porque
+   sus mínimos relevantes eran mechas que ningún cierre perdía. Desde 1, la primera vela con las medias de 2 entra en
    2; volver a 4 exige además cerrar bajo el último mínimo relevante. Desde 3, a 4 con las medias
    de 4; volver a 2 exige además cerrar sobre el último máximo relevante. Sin esa exigencia, con
    medias casi planas BTC 6H volvía de 1 a 4 a las dos velas (1-dic-2026).

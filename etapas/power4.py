@@ -14,8 +14,10 @@ reglas estrictas que fijó Javier el 2-dic-2026, para compararla con la etapa de
 4. Cambio de etapa solo por cierre (nunca por mecha):
    - De 2 a 3: la vela que cierra bajo el último mínimo relevante.
    - De 4 a 1: la vela que cierra sobre el último máximo relevante.
-   - Salvaguarda: si estando en 2 las medias pasan a cumplir las condiciones de 4 sin haber perdido
-     el mínimo, pasa a 3 (nunca de 2 a 4 directamente); lo simétrico de 4 a 1.
+   - Salvaguarda del paso 1: estando en 2, pasa a 3 si cierra bajo las dos medias con la SMA20 sin
+     subir, o si las medias cumplen las condiciones de 4, aunque no haya perdido el mínimo (nunca de
+     2 a 4 directamente); lo simétrico de 4 a 1. Sin ella, AAVE mensual seguía en 2 con el precio de
+     315 a 97: sus mínimos relevantes eran mechas (79,5 y 57,8) que ningún cierre perdía.
    - Desde 1, la primera vela con las medias de 2 entra en 2; para volver a 4 hace falta, además de
      las medias de 4, cerrar bajo el último mínimo relevante (así unas medias casi planas no
      devuelven la base a 4 a las dos velas). Simétrico desde 3: a 4 con las medias de 4, y a 2 con
@@ -73,16 +75,17 @@ def classify(df: pd.DataFrame, pivot_k: int = PIVOT_K) -> pd.DataFrame:
             continue
         bull = df_[t] > 0 and ds[t] > 0 and f[t] > s[t]
         bear = df_[t] < 0 and ds[t] < 0 and f[t] < s[t]
+        under, over = c[t] < f[t] and c[t] < s[t], c[t] > f[t] and c[t] > s[t]
         prev, why = cur, ""
         if cur == 2:
             if not np.isnan(pl[t]) and c[t] < pl[t]:
                 cur, why = 3, "min"
-            elif bear:
+            elif bear or (under and df_[t] <= 0):
                 cur, why = 3, "medias"
         elif cur == 4:
             if not np.isnan(ph[t]) and c[t] > ph[t]:
                 cur, why = 1, "max"
-            elif bull:
+            elif bull or (over and df_[t] >= 0):
                 cur, why = 1, "medias"
         elif cur == 1:
             if bull:
@@ -192,11 +195,11 @@ def _entry(hist: pd.DataFrame) -> str:
     row, when = hist.iloc[t], hist.index[t].strftime("%Y-%m-%d %H:%M").removesuffix(" 00:00")
     if st[t] == 1:
         how = {"max": f"cerró sobre el último máximo relevante ({_p(row['ph'])})",
-               "medias": "las medias giraron al alza antes de superar el último máximo relevante"
+               "medias": "cerró sobre las dos medias con la SMA20 sin bajar, antes de superar el último máximo relevante"
                }.get(row["how"], "")
         return f"Salió de la etapa 4 en la vela del {when}: {how}. " if how else ""
     how = {"min": f"cerró bajo el último mínimo relevante ({_p(row['pl'])})",
-           "medias": "las medias giraron a la baja antes de perder el último mínimo relevante"
+           "medias": "cerró bajo las dos medias con la SMA20 sin subir, antes de perder el último mínimo relevante"
            }.get(row["how"], "")
     return f"Salió de la etapa 2 en la vela del {when}: {how}. " if how else ""
 

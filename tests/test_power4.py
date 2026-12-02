@@ -102,6 +102,14 @@ def test_stage_two_needs_both_averages_rising_and_sma20_above():
     assert (st["p4"].iloc[-6:] != 2).all()
 
 
+def test_advance_ends_when_price_sinks_below_both_averages():
+    """AAVE mensual (2-dic-2026): un mínimo relevante muy bajo (mecha) no deja la 2 viva."""
+    up = _zigzag(100, 3)
+    df = _df(np.concatenate([up, np.linspace(up[-1], up[-1] * 0.8, 8)]))
+    df.iloc[-20, df.columns.get_loc("low")] = 1.0
+    assert 3 in power4.classify(df, 3)["p4"].iloc[-8:].to_numpy()
+
+
 def test_validation_of_clean_trends():
     up = _df(np.linspace(100, 200, 80))
     up["open"] = up["close"] * 0.995                      # todas verdes
