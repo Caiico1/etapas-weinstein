@@ -58,6 +58,7 @@ class TimeframeResult:
     power4: int | None = None         # etapa según el manual de Power4 (power4.py); 0 = rango
     power4_reason: str = ""
     power4_valid: bool | None = None  # E2/E4 que cumple su descripción; None en 0, 1 y 3
+    power4_fails: list[str] = field(default_factory=list)   # qué falla, en corto, si está sin validar
     provisional: "TimeframeResult | None" = None
     history: pd.DataFrame | None = field(default=None, repr=False)   # para el HTML
     candles: pd.DataFrame | None = field(default=None, repr=False)
@@ -215,8 +216,8 @@ def analyze_candles(candles: Candles, cfg: TimeframeConfig, provisional: bool = 
 
 
 def _set_power4(res: "TimeframeResult", ev: dict | None) -> None:
-    res.power4, res.power4_reason, res.power4_valid = (
-        (None, "", None) if ev is None else (ev["stage"], ev["reason"], ev["valid"]))
+    res.power4, res.power4_reason, res.power4_valid, res.power4_fails = (
+        (None, "", None, []) if ev is None else (ev["stage"], ev["reason"], ev["valid"], ev.get("fails", [])))
 
 
 def _power4_month_to_date(results: dict) -> None:

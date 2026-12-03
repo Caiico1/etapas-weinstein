@@ -179,8 +179,19 @@ def quality(df: pd.DataFrame, hist: pd.DataFrame, live: bool = False, k: int = P
             (f"velas {'verdes' if cur == 2 else 'rojas'} el {color:.0%}", color > 0.5),
             ("mínimos relevantes no crecientes" if cur == 2 else "máximos relevantes no decrecientes", order))
             if not ok]
+        out["corto"] = [txt for txt, ok in (
+            (f"{side:.0%} {'sobre' if cur == 2 else 'bajo'} SMA20", side >= VALID_PCT),
+            (f"{color:.0%} {'verdes' if cur == 2 else 'rojas'}", color > 0.5),
+            ("mínimos no crecientes" if cur == 2 else "máximos no decrecientes", order)) if not ok]
         out["valid"] = not out["fallos"]
     return out
+
+
+def unvalidated(stage: int | None, valid: bool | None, fails: list[str] | None = None) -> str:
+    """«sin validar: 88 % sobre SMA20 · mínimos no crecientes» para una E2/E4 sin validar; si no, «»."""
+    if stage not in (2, 4) or valid is not False:
+        return ""
+    return "sin validar" + (": " + " · ".join(fails) if fails else "")
 
 
 def _p(x: float | None) -> str:
@@ -233,7 +244,7 @@ def evaluate(df: pd.DataFrame, current: pd.Series | None = None) -> dict | None:
     q = quality(df, hist, live) if st else {"valid": None, "fallos": [], "velas": 0, "cruces": 0}
     up = None if np.isnan(row["up"]) else float(row["up"])
     down = None if np.isnan(row["down"]) else float(row["down"])
-    return {"stage": st, "valid": q["valid"], "up": up, "down": down,
+    return {"stage": st, "valid": q["valid"], "fails": q.get("corto", []), "up": up, "down": down,
             "reason": reason(st, hist.index[t0], hist["how"].iloc[t0], up, down, q)}
 
 

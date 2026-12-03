@@ -205,3 +205,22 @@ def test_no_divergence_with_unvalidated_power4():
     assert power4.divergence(4, 2, 95.86, 107.73, valid=False) is None
     assert power4.divergence(4, 2, 95.86, 107.73, valid=True)
     assert power4.divergence(4, 1, 100, 110, valid=False)          # la 1 no se valida: avisa igual
+
+
+def test_unvalidated_says_what_fails():
+    assert power4.unvalidated(2, False, ["88 % sobre SMA20", "mínimos no crecientes"]) == \
+        "sin validar: 88 % sobre SMA20 · mínimos no crecientes"
+    assert power4.unvalidated(2, True, []) == ""
+    assert power4.unvalidated(1, None, []) == ""
+    assert power4.unvalidated(4, False) == "sin validar"
+
+
+def test_evaluate_gives_short_fails_when_unvalidated():
+    """Una E2 con el precio hundido bajo la SMA20 dice qué falla, en corto."""
+    for seed in range(40):
+        c = 100 * np.exp(np.cumsum(np.random.default_rng(seed).normal(0, 0.04, 400)))
+        df = pd.DataFrame({"open": np.r_[c[0], c[:-1]], "high": c * 1.02, "low": c * 0.98, "close": c},
+                          index=pd.date_range("2020-01-01", periods=400, freq="D", tz="UTC"))
+        ev = power4.evaluate(df)
+        if ev and ev["stage"] in (2, 4):
+            assert (ev["valid"] is False) == bool(ev["fails"])
