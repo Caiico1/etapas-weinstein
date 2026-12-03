@@ -121,12 +121,12 @@
       "1d": {
         "etapa": 4,
         "transicion": "",
-        "vela": "2026-12-01",
+        "vela": "2026-12-02",
         "power4": 4,
         "power4_valida": true,
-        "cierre": 330.6199951171875,
+        "cierre": 335.4100036621094,
         "confirma": 313.9599914550781,
-        "invalida": 367.0286004638672
+        "invalida": 365.735400390625
       }
     }
   },
@@ -137,6 +137,6 @@
   "oportunidades": {
     "BTC/USDC 5000 todas": "",
     "ETH/USDC 5000 todas": "",
-    "BTC/ETH 5000 todas": ""
+    "BTC/ETH 5000 todas": "Semanal · Uniswap v3 · Ethereum · WBTC/WETH 0,05 %"
   }
 }
