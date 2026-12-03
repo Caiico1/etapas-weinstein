@@ -714,13 +714,15 @@ Reglas, sobre velas cerradas (en el mensual cuenta la vela en curso, como en Met
    verde dan 2; decrecientes con la SMA20 roja, 4.
 7. **Calidad como filtro** (no cambia la etapa): una 2 o una 4 está validada si cierra al lado correcto
    de la SMA20 en el 95 % de sus velas, predominan las velas de su color y sus pivotes van en orden.
-   Si no, sale «sin validar» y no cuenta para el semáforo de largo plazo. Ejemplo: AAVE mensual sigue en 2 desde
-   nov-2024 porque ningún cierre ha perdido su último mínimo relevante (una mecha), con el precio un
-   76 % por debajo; sale «sin validar».
+   Si no, sale como «débil» (p. ej. «Avance débil»), con lo que falla frente a su umbral, y no cuenta
+   para el semáforo de largo plazo. Ejemplo: AAVE mensual sigue en 2 desde nov-2024 porque ningún cierre
+   ha perdido su último mínimo relevante (una mecha), con el precio un 76 % por debajo; sale «Avance
+   débil (46 % sobre SMA20 (pide 95 %) · 42 % verdes (pide más del 50 %) · mínimos no crecientes
+   (pide crecientes))».
 
 **Semáforos** (`power4.lights`): largo plazo = mensual + semanal, alcista con los dos en 2 validada y
 bajista con los dos en 4 validada; swing = semanal + diario, alcista con los dos en 2 y bajista con
-los dos en 4, validadas o no; si no, quieto («siéntate sobre las manos»). El swing no exige validez
+los dos en 4, débiles o no; si no, quieto («siéntate sobre las manos»). El swing no exige validez
 desde el 3-dic-2026: con el histórico (6 monedas desde 2017, día a día), con el filtro se encendía el
 3 % de los días y se apagaba a los 7 de mediana; sin él, el 13 % y 24 días, y su ventaja sobre
 «quieto» se sostuvo en 2017-22 y en 2022-26. El swing bajista no separó con ninguna variante: no es
@@ -770,7 +772,7 @@ marca con ⚠ en consola y en el HTML del activo, con el nivel que invalidaría 
 y a qué distancia está; la portada de la rutina pone «⚠ discrepa de Weinstein» en la celda. La
 rutina avisa (correo e issue) solo el día en que aparece la discrepancia, no mientras dura. Es
 una señal para revisar, no un cambio de etapa: el 26-oct-2026, BTC diario estaba en Weinstein 2 y
-Power4 4, con el cierre a un 0,4 % del mínimo que invalida la etapa 2. Una E2 o E4 de Power4 «sin validar» no
+Power4 4, con el cierre a un 0,4 % del mínimo que invalida la etapa 2. Una E2 o E4 de Power4 «débil» (sin validar) no
 avisa (2-dic-2026), igual que no cuenta para los semáforos: AAVE mensual, en una E2 atascada con
 el precio un 76 % por debajo, ya no sale como «Power4 ya ve tendencia alcista».
 

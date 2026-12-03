@@ -23,7 +23,7 @@ base falla y 3 → 2 si el techo falla). Nunca 3 → 1, 1 → 3, 2 → 4 ni 4 �
   - Arranque: 2 con los dos últimos máximos y mínimos relevantes crecientes y SMA20 verde; 4 con los
     dos decrecientes y SMA20 roja. Hasta entonces, 0 («Rango»).
   - Calidad como filtro: una E2 o E4 está «validada» si cierra al lado correcto de la SMA20 en el 95 %
-    de sus velas, con predominio de velas de su color y pivotes en orden. Sin validar, no cuenta para
+    de sus velas, con predominio de velas de su color y pivotes en orden. Sin validar («débil»), no cuenta para
     el semáforo de largo plazo (con pocos pivotes, AAVE mensual seguía en E2 con el precio un 76 % abajo).
   - Semáforos: largo plazo (mensual + semanal), alcista con los dos en E2 validada y bajista con los dos
     en E4 validada; swing (semanal + diario), alcista con los dos en E2 y bajista con los dos en E4,
@@ -175,23 +175,39 @@ def quality(df: pd.DataFrame, hist: pd.DataFrame, live: bool = False, k: int = P
         side = above if cur == 2 else 1 - above
         color = green if cur == 2 else 1 - green
         out["fallos"] = [txt for txt, ok in (
-            (f"cierre {'sobre' if cur == 2 else 'bajo'} la SMA20 el {side:.0%} de las velas", side >= VALID_PCT),
-            (f"velas {'verdes' if cur == 2 else 'rojas'} el {color:.0%}", color > 0.5),
-            ("mínimos relevantes no crecientes" if cur == 2 else "máximos relevantes no decrecientes", order))
+            (f"cierre {'sobre' if cur == 2 else 'bajo'} la SMA20 el {_pct(side)} de las velas "
+             f"(pide {_pct(VALID_PCT)})", side >= VALID_PCT),
+            (f"velas {'verdes' if cur == 2 else 'rojas'} el {_pct(color)} (pide más del 50 %)", color > 0.5),
+            ("mínimos relevantes no crecientes (pide crecientes)" if cur == 2
+             else "máximos relevantes no decrecientes (pide decrecientes)", order))
             if not ok]
         out["corto"] = [txt for txt, ok in (
-            (f"{side:.0%} {'sobre' if cur == 2 else 'bajo'} SMA20", side >= VALID_PCT),
-            (f"{color:.0%} {'verdes' if cur == 2 else 'rojas'}", color > 0.5),
-            ("mínimos no crecientes" if cur == 2 else "máximos no decrecientes", order)) if not ok]
+            (f"{_pct(side)} {'sobre' if cur == 2 else 'bajo'} SMA20 (pide {_pct(VALID_PCT)})", side >= VALID_PCT),
+            (f"{_pct(color)} {'verdes' if cur == 2 else 'rojas'} (pide más del 50 %)", color > 0.5),
+            ("mínimos no crecientes (pide crecientes)" if cur == 2
+             else "máximos no decrecientes (pide decrecientes)", order)) if not ok]
         out["valid"] = not out["fallos"]
     return out
 
 
-def unvalidated(stage: int | None, valid: bool | None, fails: list[str] | None = None) -> str:
-    """«sin validar: 88 % sobre SMA20 · mínimos no crecientes» para una E2/E4 sin validar; si no, «»."""
-    if stage not in (2, 4) or valid is not False:
-        return ""
-    return "sin validar" + (": " + " · ".join(fails) if fails else "")
+def _pct(x: float) -> str:
+    return f"{100 * x:.0f} %"
+
+
+def weak(stage: int | None, valid: bool | None) -> bool:
+    """E2 o E4 sin validar: se muestra como «débil»."""
+    return stage in (2, 4) and valid is False
+
+
+def stage_name(stage: int, valid: bool | None = None) -> str:
+    """«Avance», o «Avance débil» si la E2 está sin validar."""
+    return NAMES[stage] + (" débil" if weak(stage, valid) else "")
+
+
+def weak_detail(stage: int | None, valid: bool | None, fails: list[str] | None = None) -> str:
+    """Qué falla de una etapa débil frente a su umbral: «64 % sobre SMA20 (pide 95 %) · 27 % verdes
+    (pide más del 50 %)»; «» si no es débil."""
+    return " · ".join(fails or []) if weak(stage, valid) else ""
 
 
 def _p(x: float | None) -> str:
@@ -223,7 +239,7 @@ def reason(stage: int, since: pd.Timestamp, how: str, up: float, down: float, q:
                      f"cierre sobre la resistencia ({_p(up)}) cancela el techo y vuelve a 2.")
     if stage in (2, 4):
         parts.append("Validada." if q["valid"] else
-                     "Sin validar (" + ", ".join(q["fallos"]) + "): no cuenta para los semáforos.")
+                     "Débil (sin validar): " + ", ".join(q["fallos"]) + ". No cuenta para el semáforo de largo plazo.")
     else:
         parts.append(f"Ha cruzado la SMA20 {q['cruces']} {'vez' if q['cruces'] == 1 else 'veces'} "
                      f"en {q['velas']} velas.")
@@ -272,7 +288,7 @@ def lights(stages: dict) -> dict:
             continue
         (sa, va), (sb, vb) = stages[a], stages[b]
         light = alignment(sa, sb, (bool(va), bool(vb)) if VALIDITY_FILTER[name] else (True, True))
-        txt = lambda tf, s, v: f"{TF_NAMES[tf]} en {s}" + (" sin validar" if s in (2, 4) and not v else "")
+        txt = lambda tf, s, v: f"{TF_NAMES[tf]} en {s}" + (" débil" if s in (2, 4) and not v else "")
         out[name] = (light, f"{txt(a, sa, va)} y {txt(b, sb, vb)}")
     return out
 

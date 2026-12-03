@@ -79,14 +79,15 @@ def divergences(asset: AssetResult) -> list[tuple[TimeframeResult, str]]:
 def power4_text(r: TimeframeResult) -> str:
     if r.power4 is None:
         return "—"
-    extra = f" ({sv})" if (sv := power4.unvalidated(r.power4, r.power4_valid, r.power4_fails)) else ""
-    return f"{r.power4} · {power4.NAMES[r.power4]}{extra}"
+    extra = f" ({d})" if (d := power4.weak_detail(r.power4, r.power4_valid, r.power4_fails)) else ""
+    return f"{r.power4} · {power4.stage_name(r.power4, r.power4_valid)}{extra}"
 
 
 POWER4_NOTE = ("Power4: la etapa según el manual de Power 4, para comparar (ciclo 1 → 2 → 3 → 4 sin saltos, "
                "cambios solo a cierre sobre máximos y mínimos relevantes de 3 velas a cada lado, y "
-               "cancelación de una base o un techo que fallan). Una E2 o E4 «sin validar» no cumple aún "
-               "su descripción y no cuenta para el semáforo de largo plazo (el swing no exige validez). Como MetaPro, en el mensual cuenta la vela "
+               "cancelación de una base o un techo que fallan). Una E2 o E4 «débil» (sin validar) no cumple aún "
+               "su descripción: pide el 95 % de cierres al lado correcto de la SMA20, más del 50 % de velas de "
+               "su color y pivotes en orden, y al lado se ve qué falla y en cuánto. No cuenta para el semáforo de largo plazo (el swing no exige validez). Como MetaPro, en el mensual cuenta la vela "
                "en curso.")
 
 

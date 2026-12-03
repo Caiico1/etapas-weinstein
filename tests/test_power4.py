@@ -140,7 +140,7 @@ def test_stuck_stage_is_not_valid():
     last_low = np.flatnonzero(power4.relevant(df.iloc[:len(up)], 3)[1])[-1]
     df.iloc[last_low, df.columns.get_loc("low")] = 1.0
     ev = power4.evaluate(df)
-    assert ev["stage"] == 2 and ev["valid"] is False and "Sin validar" in ev["reason"]
+    assert ev["stage"] == 2 and ev["valid"] is False and "Débil (sin validar)" in ev["reason"] and "(pide 95 %)" in ev["reason"]
 
 
 def test_live_candle_counts_for_the_stage():
@@ -163,11 +163,11 @@ def test_alignment_and_lights():
     assert power4.alignment(2, 2, (True, False)) == "quieto"          # una E2 sin validar no alinea
     s = power4.lights({"1M": (4, True), "1w": (4, True), "1d": (2, False)})
     assert s["largo"] == ("bajista", "mensual en 4 y semanal en 4")
-    assert s["swing"] == ("quieto", "semanal en 4 y diario en 2 sin validar")
+    assert s["swing"] == ("quieto", "semanal en 4 y diario en 2 débil")
     # El swing no exige validez (3-dic-2026); el largo plazo sí
     s = power4.lights({"1M": (2, False), "1w": (2, True), "1d": (2, False)})
     assert s["largo"][0] == "quieto"
-    assert s["swing"] == ("alcista", "semanal en 2 y diario en 2 sin validar")
+    assert s["swing"] == ("alcista", "semanal en 2 y diario en 2 débil")
 
 
 def test_power4_change_is_reported():
@@ -184,7 +184,7 @@ def test_light_change_is_reported():
     curr = {"BTC": {"1M": tf(4, True), "1w": tf(4, True), "1d": tf(4, False)}}
     assert [a["texto"] for a in light_alerts(prev, curr)] == [
         "semáforo Power4 largo plazo: quieto → bajista (mensual en 4 y semanal en 4)",
-        "semáforo Power4 swing: quieto → bajista (semanal en 4 y diario en 4 sin validar)"]
+        "semáforo Power4 swing: quieto → bajista (semanal en 4 y diario en 4 débil)"]
     for v in prev["BTC"].values():                        # instantánea anterior sin «power4_valida»
         v.pop("power4_valida")
     assert light_alerts(prev, curr) == []
@@ -207,12 +207,11 @@ def test_no_divergence_with_unvalidated_power4():
     assert power4.divergence(4, 1, 100, 110, valid=False)          # la 1 no se valida: avisa igual
 
 
-def test_unvalidated_says_what_fails():
-    assert power4.unvalidated(2, False, ["88 % sobre SMA20", "mínimos no crecientes"]) == \
-        "sin validar: 88 % sobre SMA20 · mínimos no crecientes"
-    assert power4.unvalidated(2, True, []) == ""
-    assert power4.unvalidated(1, None, []) == ""
-    assert power4.unvalidated(4, False) == "sin validar"
+def test_weak_says_what_fails_against_its_threshold():
+    fails = ["64 % sobre SMA20 (pide 95 %)", "27 % verdes (pide más del 50 %)"]
+    assert power4.weak_detail(2, False, fails) == "64 % sobre SMA20 (pide 95 %) · 27 % verdes (pide más del 50 %)"
+    assert power4.stage_name(2, False) == "Avance débil" and power4.stage_name(2, True) == "Avance"
+    assert power4.weak_detail(2, True, fails) == "" and power4.weak_detail(1, None, []) == ""
 
 
 def test_evaluate_gives_short_fails_when_unvalidated():
