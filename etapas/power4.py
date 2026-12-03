@@ -194,6 +194,24 @@ def _pct(x: float) -> str:
     return f"{100 * x:.0f} %"
 
 
+DEST = {"up": {4: 1, 1: 2, 3: 2}, "down": {2: 3, 3: 4, 1: 4}}   # etapa a la que lleva cada nivel
+
+
+def nearest_change(stage: int | None, close: float | None, up: float | None,
+                   down: float | None) -> tuple[int, float] | None:
+    """(etapa destino, movimiento desde el último cierre) del nivel de cambio más cercano."""
+    levels = {"up": up, "down": down}
+    op = [(DEST[k][stage], lv / close - 1) for k, lv in levels.items()
+          if stage in DEST[k] and lv is not None and close]
+    return min(op, key=lambda x: abs(x[1])) if op else None
+
+
+def change_text(stage: int | None, close: float | None, up: float | None, down: float | None) -> str:
+    """«a E3: −1.1%»: cuánto tendría que moverse el precio hasta el nivel de cambio más cercano."""
+    nc = nearest_change(stage, close, up, down)
+    return f"a E{nc[0]}: {nc[1]:+.1%}".replace("-", "−") if nc else ""
+
+
 def weak(stage: int | None, valid: bool | None) -> bool:
     """E2 o E4 sin validar: se muestra como «débil»."""
     return stage in (2, 4) and valid is False
@@ -261,6 +279,7 @@ def evaluate(df: pd.DataFrame, current: pd.Series | None = None) -> dict | None:
     up = None if np.isnan(row["up"]) else float(row["up"])
     down = None if np.isnan(row["down"]) else float(row["down"])
     return {"stage": st, "valid": q["valid"], "fails": q.get("corto", []), "up": up, "down": down,
+            "close": float(df["close"].iloc[-1]),
             "reason": reason(st, hist.index[t0], hist["how"].iloc[t0], up, down, q)}
 
 

@@ -223,3 +223,11 @@ def test_evaluate_gives_short_fails_when_unvalidated():
         ev = power4.evaluate(df)
         if ev and ev["stage"] in (2, 4):
             assert (ev["valid"] is False) == bool(ev["fails"])
+
+
+def test_nearest_change_distance():
+    # BTC semanal (3-dic-2026): E1, techo 87,396 y suelo 57,800 con el cierre en 60,013 → cancelación a 4
+    assert power4.change_text(1, 60013, 87396, 57800) == "a E4: −3.7%"
+    assert power4.change_text(2, 71.39, None, 70.58) == "a E3: −1.1%"
+    assert power4.change_text(4, 4.74, 12.3, None) == "a E1: +159.5%"
+    assert power4.change_text(0, 1.0, None, None) == ""

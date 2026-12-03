@@ -80,7 +80,14 @@ def power4_text(r: TimeframeResult) -> str:
     if r.power4 is None:
         return "—"
     extra = f" ({d})" if (d := power4.weak_detail(r.power4, r.power4_valid, r.power4_fails)) else ""
+    if c := power4_change(r):
+        extra += f" · {c}"
     return f"{r.power4} · {power4.stage_name(r.power4, r.power4_valid)}{extra}"
+
+
+def power4_change(r: TimeframeResult) -> str:
+    """«a E3: −1.1%»: el cambio de etapa de Power4 más cercano y cuánto le falta al precio."""
+    return power4.change_text(r.power4, r.power4_close, r.power4_up, r.power4_down)
 
 
 POWER4_NOTE = ("Power4: la etapa según el manual de Power 4, para comparar (ciclo 1 → 2 → 3 → 4 sin saltos, "
@@ -572,6 +579,8 @@ def _stage_cell(r: TimeframeResult) -> str:
         prov = f'<br><span class="muted">si cerrara hoy:</span> {stage_chip(p.stage, p.stage_name, p.transition, small=True)}'
     if r.power4 is not None:
         prov += f'<br><span class="muted" title="{html.escape(r.power4_reason)}">Power4:</span> {power4_chip(r.power4, small=True)}'
+        if c := power4_change(r):
+            prov += f' <span class="muted">{html.escape(c)}</span>'
     return (f'<td>{stage_chip(r.stage, r.stage_name, r.transition)}{prov}'
             f'<br><span class="muted">cierre de referencia {fmt_price(r.price)} ({ref_label(r)}) · '
             f'confianza {r.confidence_label} · '

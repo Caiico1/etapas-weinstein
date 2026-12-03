@@ -103,6 +103,8 @@ def _matrix_cell(r: TimeframeResult, changed: bool) -> str:
         nv = f" ({d})" if (d := power4.weak_detail(r.power4, r.power4_valid, r.power4_fails)) else ""
         prov += (f'<span class="msub">Power4: E{r.power4} {power4.stage_name(r.power4, r.power4_valid)}'
                  f'{html.escape(nv)}{same}</span>')
+        if c := power4.change_text(r.power4, r.power4_close, r.power4_up, r.power4_down):
+            prov += f'<span class="msub" title="Cuánto tendría que moverse el precio hasta el nivel de cambio de Power4 más cercano">{html.escape(c)}</span>'
         if d := power4.divergence(r.stage, r.power4, r.price, r.invalid_level, r.power4_valid):
             prov += f'<span class="msub" title="{html.escape(d)}">⚠ discrepa de Weinstein</span>'
     new = '<span class="mnew" title="Cambió desde la ejecución anterior">nuevo</span>' if changed else ""
@@ -215,7 +217,7 @@ def matrix_html(assets: list[AssetResult], changes: list[dict]) -> str:
             f'<div class="wrap"><table class="matrix"><thead><tr><th>Valor</th>{heads}'
             f'<th>Pool (D · S · M)</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
             '<p class="muted">Etapa con velas cerradas; «si cerrara hoy» solo aparece cuando la vela en curso '
-            'la cambiaría. «Power4»: la etapa según el manual de Power 4 (ciclo sin saltos, cambios a cierre sobre pivotes de 3 velas), para comparar; «débil» si la E2 o E4 aún no cumple su descripción (pide el 95 % de cierres al lado correcto de la SMA20, más del 50 % de velas de su color y pivotes en orden; al lado, qué falla y en cuánto). Semáforos: largo plazo = mensual + semanal, swing = semanal + diario; alcista o bajista con los dos en E2 o E4 (validadas en el largo plazo). «nuevo»: cambió desde la ejecución anterior. Pool, en dos pasos: el color es el '
+            'la cambiaría. «Power4»: la etapa según el manual de Power 4 (ciclo sin saltos, cambios a cierre sobre pivotes de 3 velas), para comparar; «débil» si la E2 o E4 aún no cumple su descripción (pide el 95 % de cierres al lado correcto de la SMA20, más del 50 % de velas de su color y pivotes en orden; al lado, qué falla y en cuánto). «a E3: −1.1%»: cuánto tendría que moverse el precio desde el último cierre hasta el nivel de cambio de Power4 más cercano. Semáforos: largo plazo = mensual + semanal, swing = semanal + diario; alcista o bajista con los dos en E2 o E4 (validadas en el largo plazo). «nuevo»: cambió desde la ejecución anterior. Pool, en dos pasos: el color es el '
             'paso 1, si la etapa permite un rango diario (D), semanal (S) y mensual (M) (verde apta, naranja '
             'precaución); ✓ y «decisión» son el paso 2, si /pool lo propondría hoy (neto positivo con margen '
             'de seguridad y por encima de depositar los mismos tokens en Aave). Abre un pool solo con ✓; '
