@@ -151,7 +151,8 @@ def load_hours(key: str, chain: str | None = None, start: str | None = None, end
     if len(df) < 48:
         raise BacktestError(f"{pool['label']}: menos de 48 horas con precio en USD en ese periodo")
     df[["fee_growth0", "fee_growth1"]] = df[["fee_growth0", "fee_growth1"]].fillna(0.0)
-    return pool, df.reset_index(drop=True)
+    from . import horas_extremas                  # latigazos: solo lo que cobró un rango normal (eventos Swap)
+    return pool, horas_extremas.aplicar(pool, df.reset_index(drop=True))
 
 
 # --- matemática de Uniswap v3 en unidades del pool (whitepaper, sección 6) ---------------------

@@ -336,6 +336,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"contraste con Revert: {s['pools']} pools, MetaProDB ÷ Revert ×{s['mediana']:.2f} (mediana)")
     except Exception as e:                 # noqa: BLE001 (sin red, sigue la calibración)
         print(f"contraste con Revert no disponible: {type(e).__name__}: {e}", file=sys.stderr)
+    try:                                   # comisiones de las horas extremas nuevas, con los eventos Swap
+        from . import horas_extremas as HE
+        x = HE.actualizar()
+        print(f"horas extremas: {x['nuevas']} nuevas, {x['sin_cuadrar']} sin cuadrar, {x['errores']} con error")
+    except Exception as e:                 # noqa: BLE001
+        print(f"horas extremas no disponible: {type(e).__name__}: {e}", file=sys.stderr)
     try:                                   # stop, perpetuo y plan con las aperturas del último año
         piezas = V.comprobar(V.medir(), nuevos)
     except Exception as e:                 # noqa: BLE001

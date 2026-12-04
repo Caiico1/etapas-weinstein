@@ -1,7 +1,7 @@
 """Ajustes comunes: los tests nunca consultan fuentes de noticias ni pools reales."""
 import pytest
 
-from etapas import aave, pools, rutina
+from etapas import aave, horas_extremas, pools, rutina, simulador
 from etapas.contexto import MarketContext
 
 
@@ -20,3 +20,9 @@ def _sin_red_de_pools(monkeypatch):
     pools._snap_cache.clear()
     aave._reserve_cache.clear()
     aave._provider_cache.clear()
+    simulador._GAS_CACHE.clear()
+
+
+@pytest.fixture(autouse=True)
+def _sin_horas_extremas(monkeypatch, tmp_path):
+    monkeypatch.setattr(horas_extremas, "CACHE", tmp_path / "horas_extremas.json")

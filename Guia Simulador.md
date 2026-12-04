@@ -1310,7 +1310,7 @@ python -m etapas.simulador "WETH/USDC 0.05%" --red base --capital 5000 --dias 30
 | `--ajuste` | 0.97 | Ajuste comisiones |
 | `--exponente` | 0.05 | Corrección de comisiones por plazo (0 = sin corrección) |
 | `--escala` | automática | Escala de la volatilidad de los escenarios (1 = el histórico tal cual) |
-| `--gas` | según red | Gas de apertura en $ |
+| `--gas` | según red | Gas de apertura en $ (Ethereum: precio del gas de hoy × 500.000 unidades; sin red, 5 $; L2, 0,05 $) |
 | `--bloque` | 168 | Horas por bloque (solo para pruebas) |
 | `--json` | — | Salida en JSON |
 
@@ -1325,6 +1325,7 @@ python -m etapas.simulador "WETH/USDC 0.05%" --red base --calibrar --ultimos 365
 ```powershell
 python -m etapas.ranking                     # ranking de pools (guarda out/ranking.json)
 python -m etapas.posiciones_lp               # tus posiciones abiertas en Revert, con su plan
+python -m etapas.horas_extremas              # comisiones de las horas extremas según los eventos Swap
 python -m etapas.contraste_revert            # comisiones de MetaProDB frente a Revert (año y último mes)
 python -m etapas.simulador_vigila            # stop, perpetuo y plan con las aperturas del último año
 python -m etapas.simulador_aviso --simular   # la comprobación mensual completa, sin tocar GitHub
@@ -1531,7 +1532,7 @@ encima de `MAX_CONCENTRACION` (0,30), `quitar_picos` anula las horas de más de 
 eventos propios) con las de MetaProDB ya limpias: grandes ×0,77–0,95 (Revert suma los LP just-in-time),
 pegados ×20–270 tal cual y ×0,8–1,3 sin picos; 163 pools, mediana ×0,94, 16 % fuera de ×0,5–2 (sobre todo
 v4). Va al semáforo (fuera de ×0,5–2 baja; de ×0,67–1,5 media), se guarda en `out/contraste_revert.json` y lo
-refresca `simulador_aviso` cada mes. H3: también el último mes (`recientes`): si cuadra en el año pero el mes sale de ×0,5–2, fiabilidad media; si el mes sale > ×2 (MetaProDB infla), fuera del ranking (ENA/WETH, líder del ranking, tenía una hora con 420.122 $ de 525.000 $ del mes). Pruebas en `tests/test_contraste_revert.py`.
+refresca `simulador_aviso` cada mes. Horas extremas (1-dic-2026, `etapas/horas_extremas.py`): en las horas con más del 0,5 % de las comisiones (pools v3 del ranking no pegados), `load_hours` cuenta solo lo que cobró un rango de ±20 %, leído de los Swap; `suspect` no sirve para borrarlas (29-oct-2026: UNI/WETH cobró el 59 % con ±12 %; 10-oct-2025: 3–5 %). Validado (22 pools, último año, ±10 %): P10–P90 73→75 % a 7 d y 69→70 % a 30 d; comisiones real/sim 0,91→0,90 y 0,94→0,96. Pruebas en `tests/test_horas_extremas.py`. H3: también el último mes (`recientes`): si cuadra en el año pero el mes sale de ×0,5–2, fiabilidad media; si el mes sale > ×2 (MetaProDB infla), fuera del ranking (ENA/WETH, líder del ranking, tenía una hora con 420.122 $ de 525.000 $ del mes). Pruebas en `tests/test_contraste_revert.py`.
 
 **Mis posiciones abiertas (`etapas/posiciones_lp.py`, pantalla y consola).** Lee las posiciones abiertas
 del MCP público de Revert (`https://mcp.revert.finance/mcp`, JSON-RPC por HTTP, solo `get_positions`)

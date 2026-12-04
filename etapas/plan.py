@@ -207,7 +207,7 @@ def opciones_abierta(h: S.History, dias: int, paths: S.Paths, rg: S.Rango, valor
     pasar a USDC en Aave. Resultado = valor final − lo puesto (valor + margen). Todas las piezas están
     validadas por separado (stop E2, perpetuo C8, tokens rindiendo J1)."""
     from . import rendir as RD
-    gas_tx = S.GAS.get(h.pool["chain"], 0.05) if gas is None else gas
+    gas_tx = S.gas_hoy(h.pool["chain"]) if gas is None else gas
     _, _, asset0 = B.pair_of(h.pool)
     sim = P.simbolo(h.pool)
     m, apr, cubrir = 1.0, 0.0, False

@@ -33,6 +33,7 @@ import json
 import math
 import re
 import sys
+import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -41,7 +42,30 @@ import pandas as pd
 
 from . import backtest as B
 
-GAS = {"ethereum": 5.0}            # $ por transacción; L2: 0,05 (igual que el backtest)
+GAS = {"ethereum": 5.0}            # $ por transacción; L2: 0,05 (igual que el backtest). Validaciones y sin red
+GAS_ABRIR = 500_000                # unidades de gas de abrir una posición (aprobaciones incluidas)
+_GAS_CACHE: dict = {}
+
+
+def gas_hoy(chain: str) -> float:
+    """Gas de abrir hoy ($): en Ethereum, al precio actual del gas (como /pool); sin red, GAS. Caché de 1 h."""
+    fijo = GAS.get(chain, 0.05)
+    if chain != "ethereum":
+        return fijo
+    t, v = _GAS_CACHE.get(chain, (0.0, None))
+    if v is None or time.time() - t > 3600:
+        try:
+            from . import pools as P
+            from .config import TIMEFRAMES
+            from .data import fetch_candles
+            wei = int(P._rpc(chain, "eth_gasPrice", []), 16)
+            c = fetch_candles("ETH", TIMEFRAMES["1d"])
+            eth = float(c.current["close"] if c.current is not None else c.df["close"].iloc[-1])
+            v = GAS_ABRIR * wei * 1e-18 * eth
+        except Exception:                                        # noqa: BLE001 (sin red, el coste fijo)
+            return fijo
+        _GAS_CACHE[chain] = (time.time(), v)
+    return v
 PCTS = (5, 10, 25, 50, 75, 90, 95)
 # Nivel de comisiones: los escenarios conservan la forma del histórico (semanas tranquilas y movidas)
 # pero se reescalan al nivel de los últimos NIVEL_DIAS (media de comisiones por unidad de liquidez,
@@ -141,6 +165,13 @@ class History:
         y = np.nan_to_num(self.q0 + self.q1)
         y = np.sort(y[y > 0])[::-1]
         return float(y[:max(1, len(y) // 1000)].sum() / y.sum()) if len(y) else 0.0
+
+    def peso_hora_pico(self, dias: int = NIVEL_DIAS) -> float:
+        """Parte de las comisiones de los últimos `dias` que cae en una sola hora."""
+        y = np.nan_to_num(self.q0 + self.q1)
+        hrs = self.df["hour"].iloc[:-1].to_numpy()
+        r = y[hrs > hrs[-1] - np.timedelta64(dias, "D")] if len(y) else y
+        return float(r.max() / r.sum()) if len(r) and r.sum() > 0 else 0.0
 
     def nivel(self, dias: int | None = NIVEL_DIAS) -> float:
         """Comisiones por unidad de liquidez de los últimos `dias` frente a la media del histórico."""
@@ -769,6 +800,7 @@ def optimizar(key: str, chain: str | None, capital: float = 5000, dias: int = 30
               h: History | None = None, ajuste: float = AJUSTE_COMISIONES, nivel_dias: int | None = NIVEL_DIAS,
               exponente: float = EXPONENTE_PLAZO, criterio: str = "media") -> dict:
     h = h or load(key, chain, historia)
+    gas = gas_hoy(h.pool["chain"]) if gas is None else gas
     paths = bootstrap(h, dias * 24, escenarios, bloque, tendencia, ajuste=ajuste, nivel_dias=nivel_dias,
                       exponente=exponente)
     curva = barrido(h, paths, capital, gas)
@@ -826,8 +858,8 @@ def comparar(pool_id: str, chain: str, rango: str = "P10-P90", capital: float = 
         try:
             h = cargar(p["pool_id"], p["chain"], historia)
             paths = bootstrap(h, dias * 24, escenarios, tendencia=tendencia)
-            r = resumen(simulate(h, paths, parse_rango(rango, h, paths), capital))
-            best = mejor_rango(barrido(h, paths, capital), "media")
+            r = resumen(simulate(h, paths, parse_rango(rango, h, paths), capital, gas_hoy(p["chain"])))
+            best = mejor_rango(barrido(h, paths, capital, gas_hoy(p["chain"])), "media")
             g = r["desglose"]
             filas.append({"chain": p["chain"], "version": p["version"], "pool_id": p["pool_id"], "label": p["label"],
                           "tvl": p["tvl"], "es_este": p is base,
@@ -874,8 +906,10 @@ def _analisis_par(pool: dict):
 
 
 # Diferencia máxima entre el precio del pool y el de las velas para dar por bueno que son el mismo activo
-# (un token con el símbolo de otro que cotiza en el exchange daría una media de 20 ajena).
-MAX_DIF_PRECIO = 0.05
+# (un token con el símbolo de otro que cotiza en el exchange daría una media de 20 ajena). No puede ser estrecha:
+# MetaProDB se pone al día una vez al día y en un desplome su último precio se aleja del de ahora (4-dic-2026:
+# BTC −5,3 % en unas horas → «sin datos» y WBTC/USDC pasaba de «espera» a «compensa»). Un token ajeno se va mucho más.
+MAX_DIF_PRECIO = 0.20
 MAX_DIAS_VELA = 4                  # un par retirado del exchange (UNI/ETH, may-2026) deja velas viejas
 
 
@@ -1630,6 +1664,7 @@ def run(key: str, chain: str | None, rangos: list[str], capital: float = 5000, d
         gas: float | None = None, h: History | None = None, ajuste: float = AJUSTE_COMISIONES,
         nivel_dias: int | None = NIVEL_DIAS, exponente: float = EXPONENTE_PLAZO, escala: float | None = None) -> dict:
     h = h or load(key, chain, historia)
+    gas = gas_hoy(h.pool["chain"]) if gas is None else gas
     paths = bootstrap(h, dias * 24, escenarios, bloque, tendencia, ajuste=ajuste, nivel_dias=nivel_dias,
                       exponente=exponente, escala=escala)
     rgs = [parse_rango(r, h, paths) for r in rangos]
@@ -1647,7 +1682,7 @@ def run(key: str, chain: str | None, rangos: list[str], capital: float = 5000, d
             "tendencia": tendencia, "comision_cambio": h.swap_fee, "ajuste_comisiones": ajuste,
             "nivel_dias": nivel_dias, "nivel_reciente": h.nivel(nivel_dias), "factor_plazo": factor_plazo(dias, exponente),
             "vol_reciente": h.vol_reciente(VOL_DIAS), "escala_vol": escala_vol(h, dias) if escala is None else escala,
-            "gas": GAS.get(h.pool["chain"], 0.05) if gas is None else gas,
+            "gas": gas,
             "aviso": h.pool.get("aviso"), "rangos": out, "abanico": abanico(h, paths),
             "sin_riesgo": ref, "fiabilidad": fiab}
     res["conclusiones"] = conclusiones(res)

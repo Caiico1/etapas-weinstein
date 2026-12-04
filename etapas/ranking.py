@@ -48,6 +48,7 @@ CACHE = OUT / "ranking.json"
 MIN_TVL = 500_000
 MIN_HIST = 365
 MAX_COMISIONES_MES = 0.15
+MAX_HORA_PICO = 0.20               # más de esto de las comisiones de 90 días en una hora: nivel reciente no repetible
 TOP_VALIDADO = 10
 _lock = threading.Lock()
 _estado = {"calculando": False, "hechos": 0, "total": 0, "error": None}
@@ -81,8 +82,11 @@ def puntuar(p: dict, dias: int = 30, capital: float = 5000, escenarios: int = 50
     if cr and (cr.get("ratio_mes") or 0) > BANDA_BAJA[1]:          # H3: comisiones recientes infladas
         return base | {"excluido": f"en el último mes MetaProDB le cuenta ×{cr['ratio_mes']:.2f} las comisiones "
                                    "de Revert (horas fantasma recientes)".replace(".", ",")}
+    if (pico := h.peso_hora_pico()) > MAX_HORA_PICO:
+        return base | {"excluido": f"una sola hora reúne el {pico:.0%} de las comisiones de 90 días: el nivel reciente "
+                                   "no es repetible"}
     paths = S.bootstrap(h, dias * 24, escenarios)
-    best = S.mejor_rango(S.barrido(h, paths, capital), "media")
+    best = S.mejor_rango(S.barrido(h, paths, capital, S.gas_hoy(p["chain"])), "media")
     if (not np.isfinite(best["vs_media"]) or best["comisiones"] / capital > MAX_COMISIONES_MES * dias / 30
             or abs(best["vs_media"]) > capital):
         return base | {"excluido": "datos sospechosos (comisiones de MetaProDB imposibles)"}

@@ -438,6 +438,7 @@ python -m etapas.simulador "WETH/USDC 0.05%" --red base --capital 5000 --dias 30
 | `etapas/ranking.py` | Ranking de pools |
 | `etapas/posiciones_lp.py` | Tus posiciones abiertas en Revert (solo lectura) |
 | `etapas/vigilante_stop.py` | Vigilante del stop (tarea de Windows «Vigilante stop», cada hora) |
+| `etapas/horas_extremas.py` | Horas de comisiones extremas: lo que cobró un rango de ±20 % según los eventos Swap |
 | `etapas/contraste_revert.py` | Comisiones de MetaProDB frente a Revert (año y último mes) |
 | `etapas/simulador_aviso.py`, `simulador_vigila.py` | Comprobación mensual (tarea «Simulador calibracion», día 1) |
 | `etapas/simulador_historial.py` | Tus simulaciones guardadas frente a lo que pasó |
