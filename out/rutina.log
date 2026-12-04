@@ -710,3 +710,12 @@
     par:ETH/BTC Diario: cierra por encima del nivel que invalida de la etapa 4 (0.02866 → cierre 0.03054)
     par:ETH/BTC Diario: discrepancia: Weinstein en 4 (Bajista) y Power4 en 1 (Acumulación): Power4 ya da por terminada la etapa 4.
     ETH/BTC posición: rango 0.0265741–0.0297531: fuera del rango por arriba (+2.3% sobre el máximo): la posición es 100 % BTC y no cobra comisiones. Hoy /pool: abrir (ciclo semanal, Uniswap v3 · Ethereum · WBTC/WETH 0,05 %): reajusta al rango que propone. Salida (media de 20, ciclo semanal): MANTENER, precio en el entorno de la media de 20 (0,3 ATR por encima): aún no es zona de cierre. La salida salta por debajo de 0,0269316 o por encima de 0,0330724; el timing permite reajustar (si /pool lo da por rentable)
+2026-12-04 20:46 UTC · 4/4 activos analizados · 8 cambios desde 2026-12-03
+    BTC Mensual: Power4 1 → 4
+    par:ETH/BTC Diario: Power4 4 → 1
+    BTC Diario: cierra por debajo del nivel que confirma de la etapa 4 (55,130 → cierre 52,853)
+    par:ETH/BTC Diario: cierra por encima del nivel que invalida de la etapa 4 (0.02866 → cierre 0.03054)
+    par:ETH/BTC Diario: discrepancia: Weinstein en 4 (Bajista) y Power4 en 1 (Acumulación): Power4 ya da por terminada la etapa 4.
+    ETH/BTC posición: rango 0.0265741–0.0297531: fuera del rango por arriba (+6.5% sobre el máximo): la posición es 100 % BTC y no cobra comisiones. Hoy /pool: abrir (ciclo semanal, Uniswap v3 · Base · WETH/cbBTC 0,05 %): reajusta al rango que propone. Salida (media de 20, ciclo semanal): MANTENER, precio a media distancia de la media de 20 (1,1 ATR por encima): aún no es zona de cierre. La salida salta por debajo de 0,0269316 o por encima de 0,0330724; el timing permite reajustar (si /pool lo da por rentable)
+    ETH/BTC posición: rango 0.0241901–0.0313411: fuera del rango por arriba (+1.1% sobre el máximo): la posición es 100 % BTC y no cobra comisiones. Hoy /pool: abrir (ciclo semanal, Uniswap v3 · Base · WETH/cbBTC 0,05 %): reajusta al rango que propone. Salida (media de 20, ciclo mensual): MANTENER, precio en el entorno de la media de 20 (0,3 ATR por encima): aún no es zona de cierre. La salida salta por debajo de 0,019439 o por encima de 0,040809; el timing permite reajustar (si /pool lo da por rentable)
+    ETH/USDC oportunidad con 5,000 $: ABRIR: paso 1 (etapa): diario apta · semanal apta · mensual apta. Paso 2: ciclo diario en Uniswap v3 · Base · WETH/USDC 0,05 %, rango 1,428.01 – 1,632.77, neto estimado +10.86 $ por ciclo (+79.3% anual; con margen +3.25 $)

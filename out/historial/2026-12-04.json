@@ -121,17 +121,17 @@
       "1d": {
         "etapa": 4,
         "transicion": "",
-        "vela": "2026-12-02",
+        "vela": "2026-12-03",
         "power4": 4,
         "power4_valida": true,
-        "cierre": 335.4100036621094,
+        "cierre": 342.82000732421875,
         "confirma": 313.9599914550781,
-        "invalida": 365.735400390625
+        "invalida": 364.7342004394531
       }
     }
   },
   "posiciones": {
-    "ETH/BTC 0.0265741-0.0297531": "fuera por arriba",
+    "ETH/BTC 0.0265741-0.0297531": "dentro",
     "ETH/BTC 0.0241901-0.0313411": "dentro"
   },
   "oportunidades": {
