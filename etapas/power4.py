@@ -13,6 +13,10 @@ base falla y 3 → 2 si el techo falla). Nunca 3 → 1, 1 → 3, 2 → 4 ni 4 �
   - Disparadores, solo a cierre: 4 → 1 sobre el último máximo relevante; 1 → 2 sobre la resistencia
     del rango de la 1, con SMA20 verde y un mínimo relevante creciente; 2 → 3 bajo el último mínimo
     relevante; 3 → 4 bajo el soporte del rango de la 3, con SMA20 roja.
+  - Salida por medias (7-dic-2026, «B»): 1 → 4 y 2 → 3 también con 3 cierres seguidos bajo la SMA20
+    o un cierre bajo la SMA20 y la SMA40 con la SMA20 sin subir. Con 20 monedas de Binance mejoró
+    el diario en 19 de 20 y el mensual en 12 de 19; en semanal, empate. El 1 → 4 por medias es una
+    cancelación (el disparador para volver a 1 parte del techo de la base fallida).
   - Rango de la 1: resistencia = último máximo relevante formado dentro de la etapa (si no hay, el
     máximo desde que empezó); soporte = mínimo absoluto de la etapa 4 anterior. Rango de la 3:
     soporte = último mínimo relevante formado dentro (si no hay, el mínimo desde que empezó);
@@ -41,6 +45,7 @@ import pandas as pd
 from . import indicators as ind
 
 FAST, SLOW = 20, 40
+CLOSES = 3           # cierres seguidos bajo la SMA20 que sacan de la 1 o de la 2 (salida por medias)
 PIVOT_K = 3          # velas a cada lado de un pivote, en todos los marcos
 VALID_PCT = 0.95     # calidad: parte de las velas de la etapa al lado correcto de la SMA20
 LIVE = {"1M"}        # marcos en que MetaPro cuenta la vela en curso
@@ -71,6 +76,7 @@ def classify(df: pd.DataFrame, live: bool = False, k: int = PIVOT_K) -> pd.DataF
     hi, lo, c = df["high"].to_numpy(), df["low"].to_numpy(), df["close"].to_numpy()
     s20 = ind.sma(df["close"], FAST)
     d20 = s20.diff().to_numpy()
+    f20, f40 = s20.to_numpy(), ind.sma(df["close"], SLOW).to_numpy()
     is_ph, is_pl = relevant(df, k, live)
     n = len(df)
     stage = np.zeros(n, dtype=int)
@@ -81,6 +87,7 @@ def classify(df: pd.DataFrame, live: bool = False, k: int = PIVOT_K) -> pd.DataF
     cur, start = 0, 0
     sup1 = res3 = np.nan
     fix4 = fix2 = None                      # (vela, nivel) de partida tras una cancelación
+    below = 0                               # cierres seguidos bajo la SMA20
 
     def last(lst, since=None):
         vals = [v for i, v in lst if since is None or i >= since]
@@ -98,9 +105,13 @@ def classify(df: pd.DataFrame, live: bool = False, k: int = PIVOT_K) -> pd.DataF
                 maxs.append((p, hi[p]))
             if is_pl[p]:
                 mins.append((p, lo[p]))
+        if not np.isnan(f20[t]):
+            below = below + 1 if c[t] < f20[t] else 0
         if np.isnan(d20[t]):
             continue
         green, red = d20[t] > 0, d20[t] < 0
+        ma_down = below >= CLOSES or (not np.isnan(f40[t]) and c[t] < f20[t] and c[t] < f40[t]
+                                      and d20[t] <= 0)
         prev, why = cur, ""
         if cur == 0:
             if len(maxs) > 1 and len(mins) > 1:
@@ -120,16 +131,16 @@ def classify(df: pd.DataFrame, live: bool = False, k: int = PIVOT_K) -> pd.DataF
                 res = hi[start:t].max()
             up[t], down[t] = res, sup1
             rising = len(mins) > 1 and mins[-1][1] > mins[-2][1]
-            if c[t] < sup1:
-                cur, why = 4, "cancela"
+            if c[t] < sup1 or ma_down:
+                cur, why = 4, "cancela" if c[t] < sup1 else "medias"
                 fix4 = (t, res)
             elif c[t] > res and green and rising:
                 cur, why = 2, "rango"
         elif cur == 2:
             lvl = current_level(mins, fix2)
             down[t] = lvl
-            if c[t] < lvl:
-                cur, why = 3, "min"
+            if c[t] < lvl or ma_down:
+                cur, why = 3, "min" if c[t] < lvl else "medias"
                 res3 = hi[start:t + 1].max()
         elif cur == 3:
             sup = last(mins, start)
@@ -143,7 +154,7 @@ def classify(df: pd.DataFrame, live: bool = False, k: int = PIVOT_K) -> pd.DataF
                 cur, why = 4, "rango"
         if cur != prev:
             start = t
-            if why != "cancela":
+            if why != "cancela" and not (cur == 4 and why == "medias"):
                 fix4 = fix2 = None
         stage[t], how[t] = cur, why
     return pd.DataFrame({"p4": stage, "how": how, "close": c, "sma20": s20, "sma20_diff": d20,
@@ -236,7 +247,10 @@ def _p(x: float | None) -> str:
 
 ENTRY = {"max": "cerró sobre el último máximo relevante", "min": "cerró bajo el último mínimo relevante",
          "rango": "rompió a cierre el rango de la etapa anterior", "cancela": "se canceló la etapa anterior",
-         "arranque": "por la estructura de máximos y mínimos al inicio de la serie"}
+         "arranque": "por la estructura de máximos y mínimos al inicio de la serie",
+         "medias": "perdió las medias (3 cierres seguidos bajo la SMA20, o cierre bajo la SMA20 y la SMA40 "
+                   "con la SMA20 sin subir)"}
+MA_EXIT = "; también con 3 cierres seguidos bajo la SMA20 o un cierre bajo la SMA20 y la SMA40 con la SMA20 sin subir"
 
 
 def reason(stage: int, since: pd.Timestamp, how: str, up: float, down: float, q: dict) -> str:
@@ -249,9 +263,9 @@ def reason(stage: int, since: pd.Timestamp, how: str, up: float, down: float, q:
     elif stage == 1:
         parts.append(f"Pasa a 2 con un cierre sobre la resistencia del rango ({_p(up)}), la SMA20 al alza y un "
                      f"mínimo relevante creciente; un cierre bajo el soporte ({_p(down)}) cancela la base y "
-                     f"vuelve a 4.")
+                     f"vuelve a 4{MA_EXIT}.")
     elif stage == 2:
-        parts.append(f"Pasa a 3 con un cierre bajo el último mínimo relevante ({_p(down)}).")
+        parts.append(f"Pasa a 3 con un cierre bajo el último mínimo relevante ({_p(down)}){MA_EXIT}.")
     else:
         parts.append(f"Pasa a 4 con un cierre bajo el soporte del rango ({_p(down)}) y la SMA20 a la baja; un "
                      f"cierre sobre la resistencia ({_p(up)}) cancela el techo y vuelve a 2.")

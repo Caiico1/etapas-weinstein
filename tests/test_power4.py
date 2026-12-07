@@ -63,9 +63,20 @@ def test_never_skips_stages(seed):
     assert power4.jumps(power4.classify(_df(_random(seed)))) == []
 
 
+def _ma_exit(h, s40, t):
+    """Salida por medias (7-dic-2026): 3 cierres seguidos bajo la SMA20, o cierre bajo la SMA20 y la
+    SMA40 con la SMA20 sin subir."""
+    c, f = h["close"].to_numpy(), h["sma20"].to_numpy()
+    three = t >= 2 and bool(np.all(c[t - 2:t + 1] < f[t - 2:t + 1]))
+    both = c[t] < f[t] and c[t] < s40[t] and h["sma20_diff"].iloc[t] <= 0
+    return three or both
+
+
 @pytest.mark.parametrize("seed", range(20))
 def test_each_change_meets_its_trigger_on_close(seed):
-    h = power4.classify(_df(_random(seed)))
+    df = _df(_random(seed))
+    h = power4.classify(df)
+    s40 = df["close"].rolling(40).mean().to_numpy()
     e = h["p4"].to_numpy()
     for t in range(1, len(h)):
         a, b, r = e[t - 1], e[t], h.iloc[t]
@@ -76,11 +87,12 @@ def test_each_change_meets_its_trigger_on_close(seed):
         elif (a, b) == (1, 2):
             assert r.close > r.up and r.sma20_diff > 0
         elif (a, b) == (2, 3):
-            assert r.close < r.down
+            assert r.close < r.down or (r.how == "medias" and _ma_exit(h, s40, t))
         elif (a, b) == (3, 4):
             assert r.close < r.down and r.sma20_diff < 0
         elif (a, b) == (1, 4):
-            assert r.close < r.down and r.how == "cancela"
+            assert ((r.close < r.down and r.how == "cancela")
+                    or (r.how == "medias" and _ma_exit(h, s40, t)))
         elif (a, b) == (3, 2):
             assert r.close > r.up and r.how == "cancela"
 
@@ -133,14 +145,15 @@ def test_distribution_to_decline_needs_red_sma20():
     assert h["sma20_diff"].iloc[-1] > 0 and h["p4"].iloc[-1] == 3
 
 
-def test_stuck_stage_is_not_valid():
-    """AAVE mensual (2-dic-2026): E2 viva por una mecha lejana, con el precio hundido bajo la SMA20."""
+def test_stuck_stage_leaves_by_moving_averages():
+    """AAVE mensual (2-dic-2026): E2 viva por una mecha lejana, con el precio hundido bajo la SMA20.
+    Desde el 7-dic-2026 la salida por medias la pasa a 3 (antes solo quedaba «sin validar»)."""
     up = _zigzag(100, 3)
     df = _df(np.concatenate([up, np.linspace(up[-1], up[-1] * 0.7, 12)]))
     last_low = np.flatnonzero(power4.relevant(df.iloc[:len(up)], 3)[1])[-1]
     df.iloc[last_low, df.columns.get_loc("low")] = 1.0
-    ev = power4.evaluate(df)
-    assert ev["stage"] == 2 and ev["valid"] is False and "Débil (sin validar)" in ev["reason"] and "(pide 95 %)" in ev["reason"]
+    h = power4.classify(df)
+    assert h["p4"].iloc[-1] == 4 and "medias" in set(h["how"].iloc[len(up):])
 
 
 def test_live_candle_counts_for_the_stage():
@@ -231,3 +244,20 @@ def test_nearest_change_distance():
     assert power4.change_text(2, 71.39, None, 70.58) == "a E3: −1.1%"
     assert power4.change_text(4, 4.74, 12.3, None) == "a E1: +159.5%"
     assert power4.change_text(0, 1.0, None, None) == ""
+
+
+def test_base_fails_by_moving_averages_and_keeps_the_ceiling():
+    """ETH mensual (7-dic-2026): una base que cae lejos de su suelo vuelve a 4 al perder las medias, y
+    el disparador para volver a 1 parte del techo de la base fallida."""
+    down = _zigzag(300, -3)
+    df = _df(down)
+    lvl = _level(df, "up")
+    df = _with(df, lvl * 1.01)                                       # 4 → 1
+    assert power4.classify(df)["p4"].iloc[-1] == 1
+    floor = _level(df, "down")
+    for _ in range(3):                                               # cierres bajo la SMA20, sobre el suelo
+        df = _with(df, floor * 1.03)
+    h = power4.classify(df)
+    assert (h["close"].iloc[-3:] < h["sma20"].iloc[-3:]).all() and h["close"].iloc[-1] > floor
+    assert h["p4"].iloc[-1] == 4 and "medias" in set(h["how"].iloc[-3:])
+    assert "perdió las medias" in power4.evaluate(df)["reason"]
