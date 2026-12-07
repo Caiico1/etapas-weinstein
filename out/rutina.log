@@ -743,3 +743,15 @@
     ETH/BTC posición: rango 0.0241901–0.0313411: dentro, pero cerca del máximo (a 0.7%). Hoy /pool: abrir (ciclo semanal, Uniswap v3 · Ethereum · WBTC/WETH 0,05 %). Salida (media de 20, ciclo mensual): MANTENER, precio en el entorno de la media de 20 (0,2 ATR por encima): aún no es zona de cierre. La salida salta por debajo de 0,019439 o por encima de 0,040809
     ETH/USDC oportunidad con 5,000 $: ABRIR: paso 1 (etapa): diario apta · semanal apta · mensual apta. Paso 2: ciclo diario en Uniswap v3 · Base · WETH/USDC 0,05 %, rango 1,369.28 – 1,619.76, neto estimado +16.84 $ por ciclo (+122.9% anual; con margen +6.98 $)
     ETH/BTC oportunidad con 5,000 $: ABRIR: paso 1 (etapa): diario apta · semanal apta · mensual apta. Paso 2: ciclo semanal en Uniswap v3 · Ethereum · WBTC/WETH 0,05 %, rango 0.0292224 – 0.0327181, neto estimado +18.75 $ por ciclo (+19.6% anual; con margen +14.04 $)
+2026-12-07 10:32 UTC · 4/4 activos analizados · 11 cambios desde 2026-12-06
+    BTC Semanal: Power4 1 → 4
+    ETH Semanal: Power4 1 → 4
+    par:ETH/BTC Semanal: Power4 1 → 4
+    BTC Semanal: cierra por debajo del nivel que invalida de la etapa 1 (55,130 → cierre 46,429)
+    ETH Semanal: cierra por debajo del nivel que invalida de la etapa 1 (1,538 → cierre 1,432)
+    BTC : semáforo Power4 largo plazo: quieto → bajista (mensual en 4 y semanal en 4)
+    BTC : semáforo Power4 swing: quieto → bajista (semanal en 4 y diario en 4 débil)
+    ETH : semáforo Power4 swing: quieto → bajista (semanal en 4 y diario en 4)
+    ETH/BTC posición: rango 0.0241901–0.0313411: dentro, pero cerca del máximo (a 0.5%). Hoy /pool: abrir (ciclo semanal, Uniswap v3 · Ethereum · WBTC/WETH 0,05 %). Salida (media de 20, ciclo mensual): MANTENER, precio en el entorno de la media de 20 (0,2 ATR por encima): aún no es zona de cierre. La salida salta por debajo de 0,019439 o por encima de 0,040809
+    ETH/USDC oportunidad con 5,000 $: la propuesta anterior (Mensual · Uniswap v3 · Base · WETH/USDC 0,05 %) ya no cumple los criterios. vigilar: paso 1 (etapa): diario apta · semanal apta · mensual apta. Paso 2, lo más cercano: ciclo semanal en Uniswap v3 · Base · WETH/USDC 0,05 %, neto estimado +30.56 $ por ciclo (rentable, pero el precio está lejos de la media de 20 (2,4 ATR por debajo, -32,3 %): la apertura se hace en su entorno (Barrio Sésamo, Píldora 3); esperar a que vuelva a menos de 2 ATR)
+    ETH/BTC oportunidad con 5,000 $: ABRIR: paso 1 (etapa): diario apta · semanal apta · mensual apta. Paso 2: ciclo semanal en Uniswap v3 · Ethereum · WBTC/WETH 0,05 %, rango 0.0293982 – 0.0328821, neto estimado +19.27 $ por ciclo (+20.1% anual; con margen +14.60 $)

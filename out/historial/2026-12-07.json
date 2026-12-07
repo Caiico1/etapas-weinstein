@@ -27,7 +27,7 @@
         "transicion": "",
         "vela": "2026-12-06",
         "power4": 4,
-        "power4_valida": true,
+        "power4_valida": false,
         "cierre": 46428.74,
         "confirma": 40832.87,
         "invalida": 69225.59
@@ -38,8 +38,8 @@
         "etapa": 4,
         "transicion": "4→1",
         "vela": "2026-11-01",
-        "power4": 1,
-        "power4_valida": null,
+        "power4": 4,
+        "power4_valida": false,
         "cierre": 1665.49,
         "confirma": 1505.68,
         "invalida": 2084.388
@@ -80,8 +80,8 @@
         "etapa": 1,
         "transicion": "",
         "vela": "2026-11-30",
-        "power4": 1,
-        "power4_valida": null,
+        "power4": 4,
+        "power4_valida": false,
         "cierre": 0.03084,
         "confirma": 0.035305,
         "invalida": 0.02722
@@ -132,11 +132,11 @@
   },
   "posiciones": {
     "ETH/BTC 0.0265741-0.0297531": "fuera por arriba",
-    "ETH/BTC 0.0241901-0.0313411": "cerca del máximo"
+    "ETH/BTC 0.0241901-0.0313411": "fuera por arriba"
   },
   "oportunidades": {
     "BTC/USDC 5000 todas": "",
-    "ETH/USDC 5000 todas": "Diario · Uniswap v3 · Base · WETH/USDC 0,05 %",
-    "BTC/ETH 5000 todas": "Semanal · Uniswap v3 · Ethereum · WBTC/WETH 0,05 %"
+    "ETH/USDC 5000 todas": "Mensual · Uniswap v3 · Base · WETH/USDC 0,05 %",
+    "BTC/ETH 5000 todas": "Semanal · Uniswap v3 · Base · WETH/cbBTC 0,05 %"
   }
 }
