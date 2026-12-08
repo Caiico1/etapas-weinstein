@@ -425,6 +425,28 @@ def test_nivel_reciente_reescala_las_comisiones_de_los_escenarios():
     assert np.array_equal(con.sp, sin.sp)                        # el precio no cambia
 
 
+def test_nivel_adaptativo_tras_un_pico_de_comisiones():
+    df = _walk(n=24 * 360, vol=0.002)
+    semana = df["hour"] > df["hour"].iloc[-1] - pd.Timedelta(days=7)
+    df.loc[semana, ["fee_growth0", "fee_growth1"]] *= 5          # una semana cobrando 5 veces lo normal
+    h = S.features(POOL, df)
+    n90, n30, n7 = h.nivel(90), h.nivel(30), h.nivel(7)
+    assert n7 / n90 > S.PICO_RATIO
+    corto = h.nivel_efectivo(90, 7)
+    assert corto["factor"] == pytest.approx(n30) and corto["pico"] > S.PICO_RATIO and "30 d" in corto["ventana"]
+    assert h.nivel_efectivo(90, 30)["factor"] == pytest.approx(math.sqrt(n30 * n90))
+    assert h.nivel_efectivo(90, 180) == {"factor": n90, "ventana": "90 d", "pico": None}   # fuera de lo medido
+    assert h.nivel_efectivo(30, 7) == {"factor": n30, "ventana": "30 d", "pico": None}      # ventana elegida: se respeta
+    con = S.bootstrap(h, 24 * 7, 200, ajuste=1.0, seed=1)
+    sin = S.bootstrap(h, 24 * 7, 200, ajuste=1.0, nivel_dias=None, seed=1)
+    assert con.q1 == pytest.approx(sin.q1 * n30)
+
+
+def test_sin_pico_el_nivel_es_el_de_90_dias():
+    h = S.features(POOL, _walk(n=24 * 360, vol=0.002))
+    assert h.nivel_efectivo(90, 7) == {"factor": h.nivel(90), "ventana": "90 d", "pico": None}
+
+
 # --- reajuste ---------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("pool", [POOL, POOL_INV])

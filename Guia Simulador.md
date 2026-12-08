@@ -331,9 +331,18 @@ cerrarla y dejar sus tokens rindiendo o pasar a USDC en Aave, +3 $ de media (con
 | **Nivel comisiones** | Últimos 90 días | Reescala las comisiones de los escenarios al nivel reciente del pool. Si en los últimos 90 días el pool ha cobrado la mitad que su media, los escenarios cobran la mitad. Opciones: todo el histórico, 30 días, 90 días. | Déjalo en 90 días (es lo validado). 30 días reacciona más rápido pero es más ruidoso. «Todo el histórico» ignora si el pool se ha enfriado. |
 | **Ajuste comisiones** | 0,97 | Factor común que multiplica todas las comisiones. Corrige que el reparto por horas tiende a sobrestimar algo lo cobrado. Sale de la validación con datos reales. | No lo toques salvo que el aviso mensual proponga otro valor; aquí puedes probarlo antes de cambiarlo en el código. |
 
-Además, el simulador aplica solo dos correcciones que no se eligen en pantalla (ver
+Además, el simulador aplica solo tres correcciones que no se eligen en pantalla (ver
 [sección 11](#11-fiabilidad-y-límites)):
 
+- **Nivel tras un pico (8-dic-2026):** con «Últimos 90 días», si la última semana cobró más del **doble** que
+  su nivel de 90 días (una semana de mucho movimiento, como una caída fuerte), los 90 días se quedan cortos:
+  los picos duran más de lo que pesan en 90 días. Entonces usa el nivel de **30 días** para plazos de hasta
+  14 días y la **media entre 30 y 90 días** de 15 a 90 días; a más de 90 días sigue con los 90. La línea de
+  datos lo avisa («pico de comisiones»). Medido fuera de muestra en 44 pools y unas 3.400–3.800 aperturas
+  (dic-2024 a nov-2026): tras un pico, lo real fue ×1,59 lo previsto con 90 días a 7 días y ×1,14 con 30 días;
+  a 30–90 días la media entre 30 y 90 quedó en ×0,94–1,12, frente a ×1,13–1,31 con 90. Anualizar la última
+  semana, como el APR de MetaPro, se pasa: ×0,45 a 7 días. Sin pico, los 90 días siguen siendo lo más
+  preciso. Si eliges 30 días o todo el histórico, se respeta tu elección.
 - **Comisiones por plazo:** ×1,08 a 7 días, ×1 a 30, ×0,95 a 90 y ×0,91 a 180.
 - **Volatilidad:** los movimientos del precio se escalan a la volatilidad de los **últimos 90 días** del
   pool frente a sus dos años, y se ensanchan con el plazo: ×1 a 7 días, ×1,16 a 30 y ×1,29 a partir de 90.

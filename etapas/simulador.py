@@ -74,6 +74,16 @@ PCTS = (5, 10, 25, 50, 75, 90, 95)
 # año y aplicado al otro): sesgo 0,94–1,07 y 83–87 % de los pools dentro de ±20 %, frente a
 # 0,86–1,05 y 52–70 % con un factor fijo de 0,85 sin nivel reciente. El factor por pool empeoraba.
 NIVEL_DIAS = 90
+# Nivel adaptativo tras un pico (8-dic-2026). Si la última semana cobró más de PICO_RATIO veces el nivel de
+# 90 días (una semana de mucho movimiento), el de 90 días se queda corto: los picos duran más de lo que
+# pesan en 90 días. Medido fuera de muestra (44 pools, ~3.400–3.800 aperturas semanales dic-2024 → nov-2026,
+# comisiones por unidad de liquidez, real ÷ previsto relativo al sesgo general de cada ventana):
+#   tras un pico, a 7 días: 90 d ×1,59 (corto), 30 d ×1,14, 7 d ×0,45 (se pasa: anualizar la semana);
+#   a 30/60/90 días: 90 d ×1,31/1,14/1,13, media geométrica de 30 y 90 d ×1,12/0,95/0,94 (la más precisa).
+#   Sin pico, 90 d sigue siendo el de menor error, así que no cambia.
+# Regla: plazo ≤ 14 días → nivel de 30 días; 15–90 días → √(nivel 30 × nivel 90); más de 90 → 90 días
+# (no medido). Solo con el nivel por defecto: si se elige otra ventana, se respeta.
+PICO_RATIO = 2.0
 # Días de histórico de los escenarios: con 730 la horquilla P10–P90 recoge mejor los años movidos
 # (aperturas del último año: 68–77 % dentro frente a 64–75 % con 365) sin cambiar las comisiones.
 HISTORIA_DIAS = 730
@@ -182,6 +192,20 @@ class History:
         recent = y[hrs > hrs[-1] - np.timedelta64(dias, "D")]
         return float(recent.mean() / y.mean()) if len(recent) else 1.0
 
+    def nivel_efectivo(self, dias: int | None = NIVEL_DIAS, plazo: float = 30) -> dict:
+        """Nivel de comisiones que usan los escenarios: el de `dias` o, con el de por defecto y tras un pico
+        (última semana > PICO_RATIO × 90 días), el adaptativo (ver PICO_RATIO). {factor, ventana, pico}."""
+        n = self.nivel(dias)
+        if dias != NIVEL_DIAS or plazo > 90:
+            return {"factor": n, "ventana": f"{dias or 0} d", "pico": None}
+        n7, n30 = self.nivel(7), self.nivel(30)
+        pico = n7 / n if n > 0 else 0.0
+        if pico <= PICO_RATIO:
+            return {"factor": n, "ventana": f"{dias} d", "pico": None}
+        if plazo <= 14:
+            return {"factor": n30, "ventana": "30 d (tras un pico)", "pico": pico}
+        return {"factor": math.sqrt(n30 * n), "ventana": "entre 30 y 90 d (tras un pico)", "pico": pico}
+
 
 def features(pool: dict, df: pd.DataFrame) -> History:
     sp = df["sqrt_price"].to_numpy(float)
@@ -262,7 +286,7 @@ def bootstrap(h: History, horas: int, escenarios: int = 1000, bloque: int = 168,
     zero = np.zeros((escenarios, 1))
     sp = h.sp_now * np.exp(np.concatenate([zero, np.cumsum(rp, axis=1)], axis=1) / 2)
     u1 = h.usd1_now * np.exp(np.concatenate([zero, np.cumsum(ru, axis=1)], axis=1))
-    k = ajuste * h.nivel(nivel_dias) * factor_plazo(horas / 24, exponente)
+    k = ajuste * h.nivel_efectivo(nivel_dias, horas / 24)["factor"] * factor_plazo(horas / 24, exponente)
     return Paths(sp, u1, h.q0[idx] * k, h.q1[idx] * k)
 
 
@@ -1626,7 +1650,7 @@ def estres(h: History, dias: int, rangos: list[Rango], capital: float = 5000, ga
     histórico, con dónde deja de cobrar y cuánto vale la posición en cada borde. No es una previsión:
     son casos para ver la cola con nombre y cifra."""
     horas = dias * 24
-    k = ajuste * h.nivel(NIVEL_DIAS) * factor_plazo(dias)
+    k = ajuste * h.nivel_efectivo(NIVEL_DIAS, dias)["factor"] * factor_plazo(dias)
     paths, info = _paths_estres(h, horas, k)
     _, _, asset0 = B.pair_of(h.pool)
     out = []
@@ -1669,6 +1693,7 @@ def run(key: str, chain: str | None, rangos: list[str], capital: float = 5000, d
                       exponente=exponente, escala=escala)
     rgs = [parse_rango(r, h, paths) for r in rangos]
     out = [resumen(simulate(h, paths, rg, capital, gas)) for rg in rgs]
+    ne = h.nivel_efectivo(nivel_dias, dias)
     asset, quote, _ = B.pair_of(h.pool)
     ref = referencia_sin_riesgo(h.pool["chain"])
     if ref:
@@ -1680,7 +1705,8 @@ def run(key: str, chain: str | None, rangos: list[str], capital: float = 5000, d
             "historia_desde": str(h.df["hour"].iloc[0]), "horas_historia": len(h.df),
             "capital": capital, "dias": dias, "escenarios": escenarios, "bloque_h": bloque,
             "tendencia": tendencia, "comision_cambio": h.swap_fee, "ajuste_comisiones": ajuste,
-            "nivel_dias": nivel_dias, "nivel_reciente": h.nivel(nivel_dias), "factor_plazo": factor_plazo(dias, exponente),
+            "nivel_dias": nivel_dias, "nivel_reciente": ne["factor"], "nivel_ventana": ne["ventana"],
+            "nivel_pico": ne["pico"], "factor_plazo": factor_plazo(dias, exponente),
             "vol_reciente": h.vol_reciente(VOL_DIAS), "escala_vol": escala_vol(h, dias) if escala is None else escala,
             "gas": gas,
             "aviso": h.pool.get("aviso"), "rangos": out, "abanico": abanico(h, paths),
@@ -1693,7 +1719,7 @@ def run(key: str, chain: str | None, rangos: list[str], capital: float = 5000, d
     res["reajuste"] = comparar_reajustes(h, dias, rgs, capital, gas, ajuste=ajuste)
     res["estres"] = estres(h, dias, rgs, capital, gas, ajuste=ajuste)
     res["salida"] = comparar_salidas(h, dias, rgs, paths, capital, gas, apy=ref["apy"] if ref else 0.0)
-    ep, ei = _paths_estres(h, dias * 24, ajuste * h.nivel(nivel_dias) * factor_plazo(dias, exponente))
+    ep, ei = _paths_estres(h, dias * 24, ajuste * ne["factor"] * factor_plazo(dias, exponente))
     res["cobertura"] = cobertura(h, dias, rgs, paths, capital, gas, ep, ei)
     try:
         from . import perpetuo
@@ -1825,8 +1851,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{res['pool']['label']} ({res['pool']['chain']} {res['pool']['version']}) · {res['par']} = "
           f"{_fmt_price(res['precio'])} a {res['hora']} · {res['escenarios']} escenarios a {res['dias']} días "
           f"(histórico desde {res['historia_desde'][:10]}, tendencia {res['tendencia']}, comisiones al nivel de "
-          f"{res['nivel_dias'] or 0} días ×{res['nivel_reciente']:.2f}, ajuste {res['ajuste_comisiones']:.2f} "
+          f"{res['nivel_ventana']} ×{res['nivel_reciente']:.2f}, ajuste {res['ajuste_comisiones']:.2f} "
           f"y plazo ×{res['factor_plazo']:.2f})")
+    if res.get("nivel_pico"):
+        print(f"Pico de comisiones: la última semana cobró ×{res['nivel_pico']:.1f} el nivel de 90 días; "
+              f"se usa el nivel {res['nivel_ventana']}, que es lo que acertó en el histórico.".replace(".", ",", 1))
     print(f"{'Estrategia':<28}{'Valor final':>13}{'P10–P90':>22}{'vs mant.':>10}{'Comis.':>9}{'APR':>8}"
           f"{'Rent':>8}{'En rango':>10}{'P(pérd.)':>10}")
     for r in res["rangos"]:
