@@ -46,7 +46,8 @@ def pools() -> list[dict]:
             JOIN (SELECT chain, pool_id, min(hour) f FROM pool_hour GROUP BY 1, 2) first USING (chain, pool_id)
             JOIN tokens t0 ON t0.chain = p.chain AND t0.address = p.token0
             JOIN tokens t1 ON t1.chain = p.chain AND t1.address = p.token1
-            ORDER BY v.tvl_usd DESC NULLS LAST""").fetchall()
+            WHERE p.chain <> 'solana' OR first.f <= now() - INTERVAL (?) DAY
+            ORDER BY v.tvl_usd DESC NULLS LAST""", [S.MIN_DIAS_SOLANA]).fetchall()
     finally:
         con.close()
     return [{"chain": r[0], "version": r[1], "pool_id": r[2], "label": r[3], "tvl": r[4],

@@ -87,6 +87,9 @@ PICO_RATIO = 2.0
 # Días de histórico de los escenarios: con 730 la horquilla P10–P90 recoge mejor los años movidos
 # (aperturas del último año: 68–77 % dentro frente a 64–75 % con 365) sin cambiar las comisiones.
 HISTORIA_DIAS = 730
+# Solana solo tiene datos desde que empezó el lector horario de MetaProDB (8-dic-2026): sus pools no se
+# ofrecen ni se puntúan hasta tener este mínimo de días (el semáforo los marca baja por debajo de 180).
+MIN_DIAS_SOLANA = 30
 # Factor común a 30 días y corrección por plazo: comisiones × AJUSTE × (plazo / 30) ^ −EXPONENTE_PLAZO.
 # Con un factor constante (0,88) las comisiones salían bajas a 7 días (real ÷ simulado 1,12–1,16) y
 # altas a 90–180 días (0,64–0,79): el nivel reciente se arrastra todo el plazo. Validado el 22-nov-2026
@@ -854,10 +857,12 @@ def pools_recientes() -> list[dict]:
             SELECT p.chain, p.version, p.pool_id, p.label, p.fee, p.tick_spacing, t0.symbol, t1.symbol,
                    t0.decimals, t1.decimals, v.tvl_usd
             FROM pools p JOIN last USING (chain, pool_id)
+            JOIN (SELECT chain, pool_id, min(hour) f FROM pool_hour GROUP BY 1, 2) first USING (chain, pool_id)
             JOIN pool_hour_v v ON v.chain = p.chain AND v.pool_id = p.pool_id AND v.hour = last.h
             JOIN tokens t0 ON t0.chain = p.chain AND t0.address = p.token0
             JOIN tokens t1 ON t1.chain = p.chain AND t1.address = p.token1
-            ORDER BY v.tvl_usd DESC NULLS LAST""").fetchall()
+            WHERE p.chain <> 'solana' OR first.f <= now() - INTERVAL (?) DAY
+            ORDER BY v.tvl_usd DESC NULLS LAST""", [MIN_DIAS_SOLANA]).fetchall()
     finally:
         con.close()
     keys = ("chain", "version", "pool_id", "label", "fee", "tick_spacing", "symbol0", "symbol1", "dec0", "dec1", "tvl")
