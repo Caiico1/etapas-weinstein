@@ -162,6 +162,31 @@ consigue, porque los pools que más cobran suelen ser los que más pérdida impe
 Las validaciones anteriores (+14 $ con los datos sin limpiar, 0 $ quitando los pares pegados) estaban
 contaminadas por las comisiones fantasma, que aparecían a la vez en lo simulado y en lo «real».
 
+### Modo «Solo fees: ±30 % sin tocar» (8-dic-2026)
+
+Es para quien quiere **cobrar comisiones y no deshacer la posición**: sin pool trading, sin reajustes y
+esperando a que el precio vuelva en vez de cerrar con pérdida. Se elige en **Ordenar por**. Conviene poner
+el plazo en **90 o 180 días**.
+
+- Cada pool se simula con un rango de **±30 %** (o más ancho si su volatilidad lo pide), **sin tocar** en todo el
+  plazo, y se ordena por las **comisiones medianas** que cobra.
+- **APR** es el de verdad: cuenta el tiempo fuera del rango, en el que no se cobra nada. Por eso sale mucho
+  más bajo que el «APR mientras esté dentro» de MetaPro o Uniswap (en el WETH/USDC de Base, ~20 % a 180 días
+  frente al 180 % de la academia).
+- **Acaba abajo · arriba**: con qué frecuencia termina fuera del rango. Abajo te quedas **todo en el activo**
+  (ETH, BTC…); arriba, **todo en la estable**.
+- **Escenario malo (P10)**: lo que tendrías en 1 de cada 10 escenarios. Es el coste de esperar si el precio se va
+  y no vuelve dentro del plazo. La pérdida impermanente solo desaparece si el precio vuelve; si no vuelve, es
+  igual de real que si cerraras.
+- «vs mantener» y «Media de 20» solo informan.
+
+**Este orden no está validado para perder menos frente a mantener**: en la validación de arriba, ordenar por
+comisiones no lo consiguió. Responde a otra pregunta, *dónde se cobran más comisiones sin tocar*, y hay que
+leerlo siempre con el escenario malo al lado. Para comprobar una estrategia en el pasado, usa el backtest:
+`python -m etapas.backtest "WETH/USDC 0.3%" --red base --ancho 30 --reajuste nunca --ventana 180 --paso 7`.
+
+Desde la consola: `python -m etapas.ranking --modo fees --dias 180` (guarda `out/ranking_fees.json`).
+
 **Datos de MetaProDB que se limpian o excluyen (26-nov-2026):**
 
 - **Horas con el pool vacío** (liquidez activa 0, precio en el tick extremo o, en v3, menos de 1.000 $ de

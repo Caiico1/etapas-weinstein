@@ -49,7 +49,7 @@ def test_lanzar_en_segundo_plano(monkeypatch, tmp_path):
     import threading
     sigue, espera = threading.Event(), threading.Event()      # time.sleep está anulado en las pruebas
     monkeypatch.setattr(R, "guardar", lambda r, path=tmp_path / "r.json": path.write_text(json.dumps(r)))
-    monkeypatch.setattr(R, "calcular", lambda dias, capital, progreso=None: (sigue.wait(5), {"fecha": "x", "pools": []})[1])
+    monkeypatch.setattr(R, "calcular", lambda dias, capital, progreso=None, modo="vs": (sigue.wait(5), {"fecha": "x", "pools": []})[1])
     assert R.lanzar() and not R.lanzar()                      # el segundo no arranca otro
     assert R.estado()["calculando"]
     sigue.set()
@@ -69,3 +69,25 @@ def test_excluye_comisiones_recientes_infladas_frente_a_revert(monkeypatch):
     monkeypatch.setattr(CR, "de_pool", lambda pid, ch, path=None: {"ratio": 1.0, "ratio_mes": 2.4})
     r = R.puntuar(_p("x"), 30, 5000, 100, cargar=lambda pid, ch: h)
     assert "último mes" in r["excluido"] and "×2,40" in r["excluido"]
+
+
+def test_modo_fees_ordena_por_comisiones_con_rango_ancho_sin_tocar(monkeypatch):
+    monkeypatch.setattr(S, "timing_del_par", lambda pool, dias, precio=None: None)
+    monkeypatch.setattr(S, "calibracion_pool", lambda *a, **k: None)
+    def W(**k):
+        d = _walk(**k)
+        d["tvl_usd"] = 5e6
+        return d
+    hs = {"poco": S.features(POOL, W(n=24 * 400, g0=1e-20, g1=5e-12, seed=1)),
+          "mucho": S.features(POOL, W(n=24 * 400, g0=1e-20, g1=3e-11, seed=2))}
+    r = R.calcular(90, 5000, 150, todos=[_p(k) for k in hs], cargar=lambda pid, ch: hs[pid], modo="fees")
+    assert r["modo"] == "fees" and r["top_validado"] is None
+    assert [p["label"] for p in r["pools"]] == ["mucho", "poco"]
+    p = r["pools"][0]
+    assert int(p["ancho"][1:-1]) >= 30                                 # nunca más estrecho que ±30 %
+    assert p["comisiones"] > r["pools"][1]["comisiones"] and p["apr"] > 0
+    assert set(p["acaba"]) == {"dentro", "debajo", "encima"}
+    assert R.cache_de("fees").name == "ranking_fees.json" and R.cache_de("vs") == R.CACHE
+    with pytest.raises(ValueError):
+        R.calcular(30, 5000, 10, todos=[], modo="otro")
+    json.dumps(r)

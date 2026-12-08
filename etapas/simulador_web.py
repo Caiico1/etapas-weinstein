@@ -116,8 +116,9 @@ def posiciones(q: dict) -> dict:
 def ranking(q: dict) -> dict:
     from . import ranking as R
     g = lambda k, d: q.get(k, [d])[0]
-    lanzado = R.lanzar(int(g("dias", 30)), float(g("capital", 5000))) if g("calcular", "0") == "1" else False
-    return {"lanzado": lanzado, "estado": R.estado(), "ranking": R.guardado()}
+    modo = g("modo", "vs") if g("modo", "vs") in R.MODOS else "vs"
+    lanzado = R.lanzar(int(g("dias", 30)), float(g("capital", 5000)), modo) if g("calcular", "0") == "1" else False
+    return {"lanzado": lanzado, "estado": R.estado(), "ranking": R.guardado(modo=modo), "modo": modo}
 
 
 class Handler(BaseHTTPRequestHandler):

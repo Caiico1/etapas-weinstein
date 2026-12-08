@@ -105,10 +105,12 @@ summary{cursor:pointer;color:var(--text)}
   <section class="panel" id="outRank">
     <h2>¿En qué pool añade más ser LP? <span class="mut" style="font-weight:400;font-size:13px">(ranking de MetaProDB)</span></h2>
     <div class="ranges" style="margin-top:0">
+      <label style="margin:0">Ordenar por <select id="rankModo"><option value="vs" selected>«vs mantener» (validado)</option><option value="fees">Solo fees: ±30 % sin tocar</option></select></label>
       <button class="primary" id="rankRun">Calcular ranking</button>
       <span class="hint" style="margin:0" id="rankEstado"></span>
     </div>
-    <div class="hint">Todos los pools con datos recientes, TVL ≥ 0,5 M$, ≥ 1 año de histórico y fiabilidad media o alta (sin pares de dos estables ni datos anómalos), simulados al plazo y capital de arriba con su mejor ancho, y ordenados por <b>«vs mantener» medio</b>: lo que añade la posición frente a guardar los mismos tokens. <b>No ordena por lo que ganarás en total</b>: eso depende sobre todo de hacia dónde vaya el precio, que el simulador no predice (en la validación, ordenar por resultado total no acertó más que el azar). Validado con 53 fechas de dos años y los datos corregidos (comprobados contra Revert): los 10 primeros quedaron de verdad en −10 $ por 5.000 $ al mes frente a −23 $ de media, y superaron a la media en el 66 % de las fechas (70 % con TVL ≥ 2 M$); ordenar por comisiones de los últimos 7 días no lo consigue. <b>Sirve para perder menos frente a mantener, no para encontrar pools que ganen.</b> Se excluyen los de fiabilidad baja, entre ellos los que no cuadran con Revert. «Media de 20» es la distancia del precio a la SMA20 (semanal hasta 14 días, mensual a partir de ahí): a 2 ATR o más, esperar, como en /pool. Solo informa: no cambia el orden.</div>
+    <div class="hint" id="rankVsHint">Todos los pools con datos recientes, TVL ≥ 0,5 M$, ≥ 1 año de histórico y fiabilidad media o alta (sin pares de dos estables ni datos anómalos), simulados al plazo y capital de arriba con su mejor ancho, y ordenados por <b>«vs mantener» medio</b>: lo que añade la posición frente a guardar los mismos tokens. <b>No ordena por lo que ganarás en total</b>: eso depende sobre todo de hacia dónde vaya el precio, que el simulador no predice (en la validación, ordenar por resultado total no acertó más que el azar). Validado con 53 fechas de dos años y los datos corregidos (comprobados contra Revert): los 10 primeros quedaron de verdad en −10 $ por 5.000 $ al mes frente a −23 $ de media, y superaron a la media en el 66 % de las fechas (70 % con TVL ≥ 2 M$); ordenar por comisiones de los últimos 7 días no lo consigue. <b>Sirve para perder menos frente a mantener, no para encontrar pools que ganen.</b> Se excluyen los de fiabilidad baja, entre ellos los que no cuadran con Revert. «Media de 20» es la distancia del precio a la SMA20 (semanal hasta 14 días, mensual a partir de ahí): a 2 ATR o más, esperar, como en /pool. Solo informa: no cambia el orden.</div>
+    <div class="hint" id="rankFeesHint" style="display:none"><b>Modo solo fees</b>, para abrir y no deshacer la posición: cada pool con un rango de <b>±30 %</b> (o más ancho si su volatilidad lo pide), <b>sin tocar</b> en todo el plazo (mejor a 90–180 días), ordenado por las <b>comisiones medianas</b>. Fuera del rango no cobras nada y te quedas con un solo token: todo en el activo si sale por abajo, todo en la estable si sale por arriba. Por eso al lado van «Acaba abajo / arriba» y el escenario malo (P10): es lo que cuesta esperar a que el precio vuelva. Este orden no está validado para perder menos frente a mantener; responde a dónde se cobran más comisiones sin tocar.</div>
     <div class="tw" style="margin-top:8px"><table id="rankTab" style="min-width:1130px"></table></div>
     <div class="hint" id="rankTxt"></div>
   </section>
@@ -381,7 +383,9 @@ function money(x,valor,signo=true){
 }
 let rankTimer=null;
 async function rankLoad(calcular){
-  const q=new URLSearchParams({dias:$("dias").value,capital:$("capital").value,calcular:calcular?"1":"0"});
+  const q=new URLSearchParams({dias:$("dias").value,capital:$("capital").value,modo:$("rankModo").value,calcular:calcular?"1":"0"});
+  $("rankFeesHint").style.display=$("rankModo").value==="fees"?"":"none";
+  $("rankVsHint").style.display=$("rankModo").value==="fees"?"none":"";
   let r; try{ r=await getJSON("/api/ranking?"+q); }catch(e){ $("rankEstado").innerHTML=`<span class="neg">${esc(e.message)}</span>`; return; }
   const e=r.estado;
   if(e.calculando){
@@ -391,8 +395,30 @@ async function rankLoad(calcular){
     $("rankRun").disabled=false;
     $("rankEstado").innerHTML=e.error?`<span class="neg">${esc(e.error)}</span>`:(r.ranking?`Calculado el ${esc(r.ranking.fecha)} a ${r.ranking.dias} días con ${usd(r.ranking.capital)} (tarda menos de un minuto).`:"Aún no se ha calculado (tarda menos de un minuto).");
   }
-  if(r.ranking) rankDraw(r.ranking);
+  if(r.ranking) (r.ranking.modo==="fees"?rankDrawFees:rankDraw)(r.ranking);
+  else { $("rankTab").innerHTML=""; $("rankTxt").innerHTML=""; }
 }
+function pct0(x){ return Math.round(x*100)+" %"; }
+function rankDrawFees(k){
+  $("rankTab").innerHTML=`<thead><tr><th>#</th><th class="lab">Pool</th><th>TVL</th><th>Rango</th><th>Comisiones<br><span style="font-weight:400">(mediana, ${k.dias} d)</span></th><th>APR<br><span style="font-weight:400">(real, con tiempo fuera)</span></th><th>En rango</th><th>Acaba abajo · arriba<br><span style="font-weight:400">(todo activo · todo estable)</span></th><th>Escenario malo<br><span style="font-weight:400">(P10)</span></th><th>vs mantener<br><span style="font-weight:400">(media)</span></th><th>Media de 20<br><span style="font-weight:400">(${k.dias<=14?"semanal":"mensual"})</span></th><th>Fiabilidad</th><th></th></tr></thead><tbody>`+
+    k.pools.slice(0,30).map((p,i)=>`<tr><td class="mut">${i+1}</td>
+      <td class="lab">${esc(p.label)} <span class="mut">${esc(p.chain)} ${esc(p.version)}</span></td>
+      <td class="mut">${(p.tvl/1e6).toLocaleString("es-ES",{maximumFractionDigits:1})} M$</td>
+      <td>${esc(p.ancho)}<br><span class="mut">${price(p.lo)}–${price(p.hi)}</span></td>
+      <td class="pos"><b>${usd(p.comisiones)}</b></td><td>${pct0(p.apr)}</td><td>${pct0(p.en_rango)}</td>
+      <td class="mut">${pct0(p.acaba.debajo)} · ${pct0(p.acaba.encima)}</td>
+      <td class="${cls(p.valor_p10-k.capital)}">${usd(p.valor_p10)}</td>
+      <td class="${cls(p.vs_media)}">${usd(p.vs_media,true)}</td>
+      <td>${timingCell(p.timing)}</td>
+      <td><span class="fiab ${p.fiabilidad}" style="margin:0">${p.fiabilidad}</span></td>
+      <td><button class="chip" data-abrir="${p.chain}|${p.pool_id}" data-rango="${esc(p.ancho)}" data-capital="${Math.round(k.capital)}">Ver en detalle</button></td></tr>`).join("")+"</tbody>";
+  $("rankTab").querySelectorAll("[data-abrir]").forEach(b=>b.addEventListener("click",()=>{
+    $("pool").value=b.dataset.abrir; ranges=[b.dataset.rango]; $("capital").value=b.dataset.capital; drawRanges(); run();
+    $("outSum").scrollIntoView({behavior:"smooth"});}));
+  $("rankTxt").innerHTML=`${k.pools.length} pools puntuados, ${k.excluidos.length} excluidos, con ±30 % sin tocar durante ${k.dias} días.${k.dias<90?" <b>Para tu objetivo (cobrar sin deshacer) usa un plazo de 90 o 180 días</b> en el selector de arriba.":""} «Escenario malo» es el valor final en 1 de cada 10 escenarios: lo que tendrías si el precio se va y no vuelve en el plazo. «vs mantener» solo informa.`+
+    (k.excluidos.length?`<br><span class="mut">Excluidos: ${k.excluidos.map(x=>esc(x.label)+" "+esc(x.chain)+" ("+esc(x.excluido)+")").join(" · ")}</span>`:"");
+}
+$("rankModo").addEventListener("change",()=>rankLoad(false));
 function timingCell(t){
   if(!t) return '<span class="mut">—</span>';
   if(t.zona==="sin datos") return `<span class="mut" title="${esc(t.motivo||"")}">sin datos</span>`;
