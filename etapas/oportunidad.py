@@ -698,6 +698,25 @@ def timing_line(rep: Report) -> str:
     return " · ".join(parts)
 
 
+def p4_exit_line(rep: Report) -> str:
+    """Regla de salida de los pools frente a un estable (Power4, adoptada el 9-dic-2026): cerrar a USDC
+    si el semanal del activo pasa a E3 o E4 después de abrir y en esa vela el IL es peor que −5 %.
+    Vacía entre dos volátiles."""
+    if rep.quote not in STABLES or rep.asset is None:
+        return ""
+    from . import power4 as P4
+    tf = rep.asset.timeframes.get("1w")
+    weekly = tf.candles if tf is not None and getattr(tf, "status", "") == "ok" else None
+    if weekly is None or len(weekly) <= P4.SLOW:
+        return ""
+    s = int(P4.classify(weekly)["p4"].iloc[-1])
+    return (f"- **Salida si abres (Power4 + IL)**: si una vela semanal de {rep.base} cierra con cambio a E3 o E4, "
+            f"mira el IL de la posición en ese momento: peor que −5 %, cierra a USDC; si no, mantén (con el IL "
+            f"pequeño, quedarse rindió más). Hoy el semanal está en E{s} ({P4.NAMES[s].lower()}). Sin stop por "
+            f"precio. Validada con MetaProDB a 180 días: mediana +9,4 %, peor 10 % −19 % (sin tocar: +10,2 % "
+            f"y −29 %). Apunta la fecha de apertura y la entrada para seguirla.")
+
+
 # ---------------------------------------------------------------- salida
 
 
@@ -958,6 +977,8 @@ def short_answer(rep: Report) -> list[str]:
     lines = [f"- **Paso 1 · ¿La etapa permite abrir?** {step1_line(rep)}.",
              f"- **Paso 1 · ¿Es buen momento (media de 20, {S.SOURCE})?** {timing_line(rep)}. Se abre o "
              f"reajusta solo en el entorno de la media; desde {S.FAR_ATR:.0f} ATR, mantenerse al margen."]
+    if (ex := p4_exit_line(rep)):
+        lines.append(ex)
     if rep.proposals:
         lines += [f"- **Paso 2 · ¿Es rentable?** Sí: **{o.pool.label}, ciclo {o.name.lower()}**. Neto estimado "
                   f"{_usd(o.net_cycle)} por ciclo ({_pct(o.net_apr)} anual), positivo incluso con la pérdida "

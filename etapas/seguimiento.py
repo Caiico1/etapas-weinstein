@@ -210,6 +210,7 @@ class Tracking:
     # Hoy, en dos pasos (oportunidad.decision) para el par en la misma red: ¿se volvería a abrir?
     today: dict | None = None              # {"decision", "paso1", "motivo", "ciclo", "pool", "salida"}
     cycle: str | None = None               # ciclo de la posición (1d, 1w, 1M) para la regla de salida
+    opened: str | None = None              # fecha de apertura (AAAA-MM-DD) para la salida de Power4
 
 
 def track(chain: str, token_id: int, version: str = "v3", capital: float | None = None,
@@ -311,6 +312,14 @@ def add_today(t: Tracking, analyze=None) -> None:
     accion, why = S.exit_signal(rep.timing.get(cycle), t.status.startswith("fuera"))
     t.today["salida"] = {"accion": accion, "motivo": why, "ciclo": S.CYCLE_NAMES[cycle],
                          "ciclo_indicado": t.cycle is not None}
+    # Salida de Power4 (cambio a E3 o E4 en semanal tras abrir, con IL peor que −5 % en esa vela): solo
+    # frente a un estable, donde se validó
+    if t.quote in STABLES and rep.asset is not None:
+        from . import power4 as P4
+        tf = rep.asset.timeframes.get("1w")
+        weekly = tf.candles if tf is not None and getattr(tf, "status", "") == "ok" else None
+        accion, why = P4.exit_signal(weekly, pd_ts(t.opened), t.low, t.high, t.entry_price)
+        t.today["salida_p4"] = {"accion": accion, "motivo": why, "fecha_indicada": t.opened is not None}
     # Lo que se espera de quedarse en el pool de la posición un ciclo más, sin tocarla (por dólar):
     # comisiones + resultado frente a mantener, sin gas ni cambio de tokens. La mejor combinación de ese pool.
     mine = [x for x in rep.opportunities if t.pool and x.pool.address.lower() == t.pool.lower()
@@ -402,19 +411,35 @@ def action(t: Tracking) -> str:
                f"Cierra o quédate con el token que tienes, según tu stop-loss y tu exposición.")
     txt += f" Paso 1 (etapa): {d['paso1']}."
     x = d.get("salida")
+    y = d.get("salida_p4")
+    if y and y["accion"] == "SALIR":
+        # La salida de Power4 manda (regla adoptada el 9-dic-2026): cerrar a USDC
+        return f"**Salir (Power4)**: {y['motivo']}. (Los dos pasos de /pool, para referencia: {txt})"
     if x and x["accion"] == S.SALIR:
         # La regla de cierre manda: lejos de la media de 20 se sale, aunque hoy se abriría en otro ciclo
         txt = f"**Salir**: {x['motivo']}. (Los dos pasos de /pool, para referencia: {txt})"
     return txt
 
 
+def pd_ts(s: str | None):
+    import pandas as pd
+    return pd.Timestamp(s) if s else None
+
+
 def exit_text(t: Tracking) -> str:
-    """'**Salida (media de 20, ciclo semanal): SALIR**: ...' o ''."""
+    """'**Salida (media de 20, ciclo semanal): SALIR**: ...' y la de Power4, o ''."""
+    out = []
     x = (t.today or {}).get("salida")
-    if not x:
-        return ""
-    note = "" if x["ciclo_indicado"] else "; usa --ciclo si no es semanal"
-    return f"**Salida (media de 20, ciclo {x['ciclo']}{note}): {x['accion']}**. {x['motivo'][0].upper()}{x['motivo'][1:]}."
+    if x:
+        note = "" if x["ciclo_indicado"] else "; usa --ciclo si no es semanal"
+        out.append(f"**Salida (media de 20, ciclo {x['ciclo']}{note}): {x['accion']}**. "
+                   f"{x['motivo'][0].upper()}{x['motivo'][1:]}.")
+    y = (t.today or {}).get("salida_p4")
+    if y:
+        note = "" if y["fecha_indicada"] else "; usa --apertura AAAA-MM-DD"
+        note += "" if t.entry_price else "; con --precio, el IL se mide con tu entrada"
+        out.append(f"**Salida (Power4, semanal{note}): {y['accion']}**. {y['motivo'][0].upper()}{y['motivo'][1:]}.")
+    return "\n\n".join(out)
 
 
 def verdict(t: Tracking) -> str:
@@ -515,6 +540,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--cobradas", type=float, default=0.0, help="Comisiones ya cobradas antes, en dólares")
     ap.add_argument("--ciclo", choices=["diario", "semanal", "mensual"],
                     help="Ciclo de la posición, para la regla de salida con la media de 20 (por defecto, semanal)")
+    ap.add_argument("--apertura", help="Fecha en que abriste la posición (AAAA-MM-DD), para la salida de Power4")
     ap.add_argument("--json", action="store_true", help="Salida en JSON")
     ap.add_argument("--sin-hoy", action="store_true",
                     help="No hace el análisis de hoy del par (los dos pasos de /pool), que tarda 1-3 minutos")
@@ -526,6 +552,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     t = track(chain, token_id, version, args.capital, args.precio, args.cobradas)
     t.cycle = S.CYCLE_WORDS.get(args.ciclo) if args.ciclo else None
+    if args.apertura:
+        from .power4 import parse_opened
+        o = parse_opened(args.apertura)
+        if o is None:
+            print(f"**Fecha de apertura no válida**: {args.apertura} (usa AAAA-MM-DD)")
+            return 1
+        t.opened = o.strftime("%Y-%m-%d")
     if not args.sin_hoy:
         add_today(t)
     print(json.dumps(to_json(t), ensure_ascii=False, indent=2, default=float) if args.json else render(t))

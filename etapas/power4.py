@@ -39,6 +39,8 @@ de la SMA20, SMA20 frente a hace 5 velas, pivotes por marco); ese día se probó
 por la tarde se pasó al manual. Las validaciones de octubre del README se hicieron con las reglas
 antiguas.
 """
+import math
+
 import numpy as np
 import pandas as pd
 
@@ -354,3 +356,142 @@ def divergence(stage: int | None, p4: int | None, close: float | None = None,
         text += (f" La etapa {stage} de Weinstein se invalida con un cierre {cross} {_p(invalid)} "
                  f"(a {abs(invalid / close - 1):.1%} del cierre).")
     return text
+
+
+# ---------------------------------------------------------------- salida de pools (Power4)
+# Regla de cierre de un pool frente a un estable, adoptada el 9-dic-2026 tras validarla con MetaProDB
+# (9 pools v3 de ETH y BTC contra USDC, ±30 %, 1.568 aperturas de 180 días desde 2022). Se decide en la
+# vela SEMANAL cerrada en que el activo pasa a E3 o E4 por primera vez después de abrir (un cambio de
+# etapa, no la etapa con la que se abrió): si en ese momento el IL de la posición (sin comisiones) es
+# peor que IL_EXIT, cerrar a USDC; si no, mantener y no volver a mirar la etapa en esa posición.
+#   No tocar nunca:            mediana +10,2 %, media +2,4 %, peor 10 % −28,9 %
+#   Salir siempre en E3/E4:    mediana  +2,4 %, media +1,3 %, peor 10 % −16,1 %
+#   Salir solo si IL < −5 %:   mediana  +9,4 %, media +3,2 %, peor 10 % −19,3 % (sale en el 23 %)
+# Con IL grande, esperar a que «volviera» fue lo peor (peor 10 % −44 %): el precio siguió cayendo en E4.
+# Vigilar el IL en las semanas siguientes a la señal salió peor (mediana +7,6 %, media +1,7 %). El umbral
+# sale de esos mismos datos (−2 % también funciona): no es una prueba fuera de muestra.
+EXIT_STAGES = (3, 4)
+IL_EXIT = -0.05
+EXIT_SOURCE = "Power4: cambio a E3 o E4 en semanal con IL peor que −5 %"
+SALIR, MANTENER, REVISAR, SIN_DATOS = "SALIR", "MANTENER", "REVISAR", "sin datos"
+
+
+def _week_close(t: pd.Timestamp) -> pd.Timestamp:
+    return t + pd.Timedelta(days=7)
+
+
+def il_lp(p0: float, p: float, low: float, high: float) -> float:
+    """IL de una posición de liquidez concentrada (sin comisiones) frente a mantener lo depositado:
+    valor de la posición / valor de los tokens del depósito − 1, con precios en estable por activo."""
+    def amounts(x):
+        x = min(max(x, low), high)
+        return 1 / math.sqrt(x) - 1 / math.sqrt(high), math.sqrt(x) - math.sqrt(low)
+    b0, q0 = amounts(p0)
+    b, q = amounts(p)
+    hodl = b0 * p + q0
+    return (b * p + q) / hodl - 1 if hodl > 0 else 0.0
+
+
+def _price_es(x: float) -> str:
+    t = f"{x:,.2f}" if x >= 1000 else f"{x:.6g}"
+    return t.replace(",", "§").replace(".", ",").replace("§", ".")
+
+
+def _pct_es(x: float) -> str:
+    return f"{x * 100:+.1f} %".replace(".", ",").replace("-", "−")
+
+
+def exit_signal(weekly: pd.DataFrame | None, opened: pd.Timestamp | None = None,
+                low: float | None = None, high: float | None = None,
+                entry: float | None = None) -> tuple[str, str]:
+    """Salida de Power4 para un pool abierto frente a un estable, con las velas SEMANALES CERRADAS del
+    activo: (acción, explicación). Busca la primera vela cerrada después de abrir que pasa a E3 o E4 y
+    mide el IL con su cierre, el rango (low–high) y el precio de entrada (si falta, el cierre semanal de
+    la apertura). Sin fecha de apertura, solo decide si la última vela es la del cambio. REVISAR cuando
+    hay señal pero faltan datos para medir el IL."""
+    if weekly is None or len(weekly) <= SLOW:
+        return SIN_DATOS, "sin velas semanales suficientes para la etapa de Power4"
+    st = classify(weekly)["p4"].astype(int)
+    idx = pd.DatetimeIndex(st.index)
+    closes = pd.DatetimeIndex([_week_close(t) for t in (idx.tz_localize(None) if idx.tz else idx)])
+    px = weekly["close"].astype(float).to_numpy()
+    last = int(st.iloc[-1])
+    since = closes[_start(st.to_numpy())]
+    when = lambda t: t.strftime("%d-%m-%Y")
+    if opened is not None:
+        opened = pd.Timestamp(opened)
+        opened = opened.tz_localize(None) if opened.tzinfo else opened
+        before = [k for k, c in enumerate(closes) if c <= opened]
+        p = int(st.iloc[before[-1]]) if before else None
+        if entry is None and before:
+            entry = float(px[before[-1]])
+        hit = None
+        for k in range(len(st)):
+            if closes[k] <= opened:
+                continue
+            s = int(st.iloc[k])
+            if s in EXIT_STAGES and s != p:
+                hit = k
+                break
+            p = s
+    else:
+        hit = len(st) - 1 if last in EXIT_STAGES and last != int(st.iloc[-2]) else None
+        if hit is None:
+            if last in EXIT_STAGES:
+                return MANTENER, (f"semanal en E{last} ({NAMES[last].lower()}) desde el {when(since)}: la "
+                                  f"salida se decide en la vela del cambio; indica la fecha de apertura para "
+                                  f"saber si fue después de abrir")
+            return MANTENER, (f"semanal en E{last} ({NAMES[last].lower()}) desde el {when(since)}. La salida "
+                              f"se decide si una vela semanal cierra con cambio a E3 o E4 (cierre a USDC si el "
+                              f"IL es peor que −5 %)")
+    if hit is None:
+        return MANTENER, (f"semanal en E{last} ({NAMES[last].lower()}) desde el {when(since)}, sin cambio a E3 "
+                          f"o E4 desde que abriste. La salida se decide si una vela semanal cierra con ese "
+                          f"cambio (cierre a USDC si el IL es peor que −5 %)")
+    s, c, pc = int(st.iloc[hit]), closes[hit], float(px[hit])
+    head = f"el semanal pasó a E{s} ({NAMES[s].lower()}) en la vela que cerró el {when(c)}"
+    if low is None or high is None or entry is None:
+        return REVISAR, (f"{head}. Para decidir falta el IL: indica el rango y el precio de entrada (o la "
+                         f"fecha de apertura). Regla: cerrar a USDC si el IL en esa vela es peor que −5 %")
+    il = il_lp(entry, pc, low, high)
+    if il < IL_EXIT:
+        return SALIR, (f"{head} con un IL de {_pct_es(il)} (cierre {_price_es(pc)}, entrada {_price_es(entry)}), peor que "
+                       f"el −5 % ({EXIT_SOURCE}). Cierra el pool a USDC; no reabras hasta que la entrada "
+                       f"vuelva a darlo")
+    return MANTENER, (f"{head}, pero con un IL de solo {_pct_es(il)} (cierre {_price_es(pc)}, entrada {_price_es(entry)}): "
+                      f"no se sale. Con el IL pequeño, quedarse rindió más en el histórico; la etapa ya no "
+                      f"vuelve a decidir la salida de esta posición")
+
+
+def parse_entry(text: str) -> float | None:
+    """Precio de entrada en una nota libre: «entrada 2650» o «entrada 2.650,5»."""
+    import re
+    m = re.search(r"entrada\s*:?\s*([\d.,]+\d)", text or "", re.I)
+    if not m:
+        return None
+    x = m.group(1)
+    if "," in x and "." in x:      # 2.650,5 o 2,650.5
+        x = x.replace(".", "").replace(",", ".") if x.rfind(",") > x.rfind(".") else x.replace(",", "")
+    elif "," in x:
+        x = x.replace(",", ".")
+    try:
+        return float(x)
+    except ValueError:
+        return None
+
+
+def parse_opened(text: str) -> pd.Timestamp | None:
+    """Fecha de apertura en una nota libre: 2026-12-10, 10-12-2026 o 10/12/2026."""
+    import re
+    m = re.search(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b", text or "")
+    if m:
+        y, mo, d = m.groups()
+    else:
+        m = re.search(r"\b(\d{1,2})[-/](\d{1,2})[-/](\d{4})\b", text or "")
+        if not m:
+            return None
+        d, mo, y = m.groups()
+    try:
+        return pd.Timestamp(int(y), int(mo), int(d))
+    except ValueError:
+        return None

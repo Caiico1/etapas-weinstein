@@ -257,6 +257,7 @@ def position_status(path: Path, assets: list[AssetResult], log: list[str]) -> li
             item["texto"] += today_hint(rep, item["estado"].startswith("fuera"))
         if pos.symbol in by_symbol and item["estado"] != "sin precio":
             exit_hint(item, pos.label, by_symbol[pos.symbol])
+            p4_exit_hint(item, pos.label, by_symbol[pos.symbol])
         out.append(item)
     return out
 
@@ -275,9 +276,27 @@ def exit_hint(item: dict, label: str, asset: AssetResult) -> None:
         item["aviso"] = True
 
 
+def p4_exit_hint(item: dict, label: str, asset: AssetResult) -> None:
+    """Salida de Power4 (power4.exit_signal): cerrar a USDC si el semanal del activo pasa a E3 o E4
+    después de abrir y en esa vela el IL es peor que −5 %. La fecha de apertura (2026-12-10 o 10/12/2026)
+    y el precio de entrada («entrada 2650»; si falta, el cierre semanal de la apertura) se leen de la nota.
+    Solo para activos frente al dólar: entre dos volátiles (ETH/BTC) no está validada."""
+    if getattr(asset, "kind", "cripto") != "cripto":
+        return
+    tf = asset.timeframes.get("1w")
+    weekly = tf.candles if tf is not None and getattr(tf, "status", "") == "ok" else None
+    action, why = power4.exit_signal(weekly, power4.parse_opened(label), item.get("min"), item.get("max"),
+                                     power4.parse_entry(label))
+    item["salida_p4"] = action
+    item["texto"] += f". Salida (Power4, semanal): {action}, {why}"
+    if action in (power4.SALIR, power4.REVISAR):
+        item["aviso"] = True
+
+
 def alert_state(i: dict) -> str:
-    """Estado que se recuerda para avisar: el del rango y, si toca, la señal de salida."""
-    return i["estado"] + (" · salir (media de 20)" if i.get("salida") == "SALIR" else "")
+    """Estado que se recuerda para avisar: el del rango y, si toca, las señales de salida."""
+    return (i["estado"] + (" · salir (media de 20)" if i.get("salida") == "SALIR" else "")
+            + {"SALIR": " · salir (Power4)", "REVISAR": " · revisar (Power4)"}.get(i.get("salida_p4"), ""))
 
 
 def today_hint(rep, outside: bool) -> str:

@@ -7,6 +7,8 @@
 # Para dejar de vigilar una, bórrala o ponle # delante.
 # Pon en la nota el ciclo (diario, semanal o mensual): la señal de salida con la media de 20
 # (Barrio Sésamo: SALIR a 2 ATR o más de la SMA20 de ese ciclo) lo usa; si no lo dice, semanal.
+# Pon también la fecha de apertura (2026-12-10 o 10/12/2026) y la entrada («entrada 2650»): la salida
+# de Power4 (SALIR a USDC si el semanal pasa a E3 o E4 después de abrir con un IL peor que −5 %) las usa.
 #
 # Ejemplos:
 # ETH  2410  2930   semanal · Base WETH/USDC 0,05 %

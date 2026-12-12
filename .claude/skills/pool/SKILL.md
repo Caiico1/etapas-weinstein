@@ -107,6 +107,21 @@ SALIR, la acción del día empieza por «Salir» aunque los dos pasos digan otra
 cierre. Las posiciones de `posiciones.txt` (rutina) llevan la misma señal, con el ciclo leído de la
 nota, y avisan por correo el día que salta.
 
+**Cuándo salir (Power4 + IL; regla adoptada el 9-dic-2026).** En pools frente a un estable hay una
+segunda salida, que tiene en cuenta que salir hace permanente el IL. Se decide **una sola vez**, en la vela
+semanal cerrada en que el activo **pasa a E3 o E4** por primera vez después de abrir: si en ese momento el
+**IL de la posición (sin comisiones) es peor que −5 %**, cerrar a USDC (**SALIR**); si no, **MANTENER**, y
+la etapa ya no vuelve a decidir la salida de esa posición. Pide la **fecha de apertura**
+(`--apertura AAAA-MM-DD`) y el precio de entrada (`--precio`; si falta, se usa el cierre semanal de la
+apertura). Sin datos para medir el IL sale **REVISAR**. Línea «Salida (Power4, semanal)» (campo
+`today.salida_p4` con `--json`); si es SALIR, la acción del día empieza por «Salir (Power4)». No hay
+stop por precio. Validada con MetaProDB (9 pools v3 de ETH y BTC contra USDC, ±30 %, 1.568 aperturas de
+180 días): mediana +9,4 %, media +3,2 %, peor 10 % −19 %, frente a no tocar (+10,2 %, +2,4 %, −29 %) y a
+salir siempre en E3/E4 (+2,4 %, +1,3 %, −16 %). Con IL grande, esperar a que «volviera» fue lo peor
+(peor 10 % −44 %); vigilar el IL en las semanas siguientes salió peor. El umbral sale de esos datos. Entre
+dos volátiles (ETH/BTC) no se aplica. El informe de /pool la recuerda, y las posiciones de
+`posiciones.txt` la llevan con la fecha y la entrada («entrada 2650») leídas de la nota.
+
 Presenta el estado (dentro o fuera del rango), los tokens y su valor, las comisiones pendientes y la
 tabla: variación de la posición sin comisiones, comisiones, resultado frente a dejarlo en USDC y
 frente a mantener los dos tokens, con la lectura final («las comisiones compensan» o no). Las

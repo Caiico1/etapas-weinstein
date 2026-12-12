@@ -165,6 +165,17 @@ salida (se mueven con cada vela). La rutina avisa por correo el día que aparece
 (`rutina.exit_hint`, `sesamo.exit_signal`). En `python -m etapas.seguimiento`, el ciclo va con
 `--ciclo semanal|mensual|diario`.
 
+**Cuándo salir (Power4 + IL).** En las posiciones frente al dólar hay una segunda salida, adoptada el
+9-dic-2026 tras validarla con MetaProDB (9 pools v3 de ETH y BTC contra USDC, ±30 %, 1.568 aperturas de
+180 días desde 2022). Se decide en la vela semanal cerrada en que el activo pasa a E3 o E4 por primera vez
+después de abrir: **SALIR** a USDC si el IL de la posición en ese momento es peor que −5 %; si no,
+**MANTENER** (salir hace permanente el IL, y con el IL pequeño quedarse rindió más). Resultado: mediana
++9,4 %, peor 10 % −19 %, frente a +10,2 % y −29 % sin tocar. **REVISAR** si faltan datos para medir el
+IL. La fecha de apertura y la entrada se leen de la nota (`2026-12-10`, `entrada 2650`; sin entrada, el
+cierre semanal de la apertura). La rutina avisa por correo (`rutina.p4_exit_hint`,
+`power4.exit_signal`); en `python -m etapas.seguimiento` van con `--apertura` y `--precio`, y el informe
+de /pool la recuerda. La entrada de Power4 (E2 en semanal y mensual) se validó y se descartó.
+
 ### Aviso de factor de salud en Aave (`aave_aviso`)
 
 `python -m etapas.aave_aviso` lee tus posiciones de Aave V3 (como `aave_posicion`) y, si el factor de
