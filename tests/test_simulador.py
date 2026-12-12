@@ -421,7 +421,9 @@ def test_nivel_reciente_reescala_las_comisiones_de_los_escenarios():
     assert h.nivel(None) == 1.0
     con = S.bootstrap(h, 24 * 30, 500, ajuste=1.0, nivel_dias=90, seed=1)
     sin = S.bootstrap(h, 24 * 30, 500, ajuste=1.0, nivel_dias=None, seed=1)
-    assert con.q1 == pytest.approx(sin.q1 * k)
+    ef = h.nivel_efectivo(90, 30)["factor"]                      # a 30 días, la media exponencial de 14 d
+    assert 0.45 < ef < 0.6
+    assert con.q1 == pytest.approx(sin.q1 * ef)
     assert np.array_equal(con.sp, sin.sp)                        # el precio no cambia
 
 
@@ -432,19 +434,34 @@ def test_nivel_adaptativo_tras_un_pico_de_comisiones():
     h = S.features(POOL, df)
     n90, n30, n7 = h.nivel(90), h.nivel(30), h.nivel(7)
     assert n7 / n90 > S.PICO_RATIO
+    ew = h.nivel_ewma()
+    assert n90 < ew < n7                                         # reacciona al pico sin anualizar la semana
     corto = h.nivel_efectivo(90, 7)
-    assert corto["factor"] == pytest.approx(n30) and corto["pico"] > S.PICO_RATIO and "30 d" in corto["ventana"]
-    assert h.nivel_efectivo(90, 30)["factor"] == pytest.approx(math.sqrt(n30 * n90))
+    assert corto["factor"] == pytest.approx(ew) and corto["pico"] > S.PICO_RATIO and "exponencial" in corto["ventana"]
+    assert h.nivel_efectivo(90, 30)["factor"] == pytest.approx(ew)                         # hasta 30 días
+    assert h.nivel_efectivo(90, 60)["factor"] == pytest.approx(math.sqrt(n30 * n90))       # más allá, la regla del pico
     assert h.nivel_efectivo(90, 180) == {"factor": n90, "ventana": "90 d", "pico": None}   # fuera de lo medido
     assert h.nivel_efectivo(30, 7) == {"factor": n30, "ventana": "30 d", "pico": None}      # ventana elegida: se respeta
     con = S.bootstrap(h, 24 * 7, 200, ajuste=1.0, seed=1)
     sin = S.bootstrap(h, 24 * 7, 200, ajuste=1.0, nivel_dias=None, seed=1)
-    assert con.q1 == pytest.approx(sin.q1 * n30)
+    assert con.q1 == pytest.approx(sin.q1 * ew)
 
 
-def test_sin_pico_el_nivel_es_el_de_90_dias():
+def test_nivel_exponencial_no_salta_cuando_el_pico_sale_de_la_semana():
+    df = _walk(n=24 * 360, vol=0.002)
+    t = df["hour"].iloc[-1]
+    dia = (df["hour"] > t - pd.Timedelta(days=8)) & (df["hour"] <= t - pd.Timedelta(days=7) + pd.Timedelta(hours=-12))
+    df.loc[dia, ["fee_growth0", "fee_growth1"]] *= 30            # medio día de desplome justo al borde de la semana
+    antes = S.features(POOL, df.iloc[:-24]).nivel_efectivo(90, 7)["factor"]
+    despues = S.features(POOL, df).nivel_efectivo(90, 7)["factor"]
+    assert abs(math.log(despues / antes)) < math.log(1.3)        # un día después, menos de un 30 % de cambio
+
+
+def test_sin_pico_el_nivel_es_la_media_exponencial():
     h = S.features(POOL, _walk(n=24 * 360, vol=0.002))
-    assert h.nivel_efectivo(90, 7) == {"factor": h.nivel(90), "ventana": "90 d", "pico": None}
+    assert h.nivel_efectivo(90, 7) == {"factor": pytest.approx(h.nivel_ewma()),
+                                       "ventana": "media exponencial 14 d", "pico": None}
+    assert h.nivel_efectivo(90, 60) == {"factor": h.nivel(90), "ventana": "90 d", "pico": None}
 
 
 # --- reajuste ---------------------------------------------------------------------------------

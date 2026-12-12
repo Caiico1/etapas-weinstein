@@ -83,7 +83,19 @@ NIVEL_DIAS = 90
 #   Sin pico, 90 d sigue siendo el de menor error, así que no cambia.
 # Regla: plazo ≤ 14 días → nivel de 30 días; 15–90 días → √(nivel 30 × nivel 90); más de 90 → 90 días
 # (no medido). Solo con el nivel por defecto: si se elige otra ventana, se respeta.
+# 12-dic-2026: a plazos de hasta NIVEL_EWMA_PLAZO días esa regla se sustituye por la media móvil exponencial
+# de las comisiones con vida media NIVEL_EWMA_VIDA días. El salto en PICO_RATIO casi duplicaba la previsión de
+# un día para otro cuando un desplome entraba o salía de la última semana (WBTC/WETH 0,3 %, 11→12-dic: 41,8 $
+# → 23,3 $ a 7 días con 5.000 $). Medido (tools/validar_pico_gradual.py: 54 pools, 45.991 aperturas diarias;
+# tools/validar_pico_simulador.py: simulador completo, 12 pools, 1.260 aperturas por plazo, nov-2024 →
+# dic-2026): error de comisiones fuera de muestra a 7 días 0,380 frente a 0,427 (tras un pico 0,367 frente a
+# 0,457) y a 30 días 0,374 frente a 0,420 (0,286 frente a 0,398), mejor los dos años; P10–P90 igual (81/80 %)
+# y real ÷ simulado 1,00/0,99, sin recalibrar AJUSTE_COMISIONES; error del valor final a 30 días +4 %. Salta
+# la mitad de días que la regla del pico. Rampas entre 90 y 30 días según r no mejoraban. A más de 30 días
+# (no medido) sigue la regla del pico; el aviso de pico se mantiene como información.
 PICO_RATIO = 2.0
+NIVEL_EWMA_VIDA = 14
+NIVEL_EWMA_PLAZO = 30
 # Días de histórico de los escenarios: con 730 la horquilla P10–P90 recoge mejor los años movidos
 # (aperturas del último año: 68–77 % dentro frente a 64–75 % con 365) sin cambiar las comisiones.
 HISTORIA_DIAS = 730
@@ -195,14 +207,28 @@ class History:
         recent = y[hrs > hrs[-1] - np.timedelta64(dias, "D")]
         return float(recent.mean() / y.mean()) if len(recent) else 1.0
 
+    def nivel_ewma(self, vida: float = NIVEL_EWMA_VIDA) -> float:
+        """Media móvil exponencial (vida media `vida` días) de las comisiones por unidad de liquidez frente a
+        la media del histórico."""
+        y = np.nan_to_num(np.asarray(self.q0 + self.q1, float))
+        if not len(y) or y.mean() <= 0:
+            return 1.0
+        a = 1 - 0.5 ** (1 / (vida * 24))
+        return float(pd.Series(y).ewm(alpha=a, adjust=True).mean().iloc[-1] / y.mean())
+
     def nivel_efectivo(self, dias: int | None = NIVEL_DIAS, plazo: float = 30) -> dict:
-        """Nivel de comisiones que usan los escenarios: el de `dias` o, con el de por defecto y tras un pico
-        (última semana > PICO_RATIO × 90 días), el adaptativo (ver PICO_RATIO). {factor, ventana, pico}."""
+        """Nivel de comisiones que usan los escenarios: el de `dias` o, con el de por defecto, la media
+        exponencial de NIVEL_EWMA_VIDA días hasta NIVEL_EWMA_PLAZO días de plazo y, más allá, el de 90 días
+        o el adaptativo tras un pico (ver PICO_RATIO). {factor, ventana, pico}; `pico` (última semana ÷ 90
+        días, si pasa de PICO_RATIO) es informativo."""
         n = self.nivel(dias)
         if dias != NIVEL_DIAS or plazo > 90:
             return {"factor": n, "ventana": f"{dias or 0} d", "pico": None}
         n7, n30 = self.nivel(7), self.nivel(30)
         pico = n7 / n if n > 0 else 0.0
+        if plazo <= NIVEL_EWMA_PLAZO:
+            return {"factor": self.nivel_ewma(), "ventana": f"media exponencial {NIVEL_EWMA_VIDA} d",
+                    "pico": pico if pico > PICO_RATIO else None}
         if pico <= PICO_RATIO:
             return {"factor": n, "ventana": f"{dias} d", "pico": None}
         if plazo <= 14:
@@ -1860,7 +1886,8 @@ def main(argv: list[str] | None = None) -> int:
           f"y plazo ×{res['factor_plazo']:.2f})")
     if res.get("nivel_pico"):
         print(f"Pico de comisiones: la última semana cobró ×{res['nivel_pico']:.1f} el nivel de 90 días; "
-              f"se usa el nivel {res['nivel_ventana']}, que es lo que acertó en el histórico.".replace(".", ",", 1))
+              f"se usa el nivel {res['nivel_ventana']}, que es lo que acertó en el histórico "
+              f"(el de 90 días se queda corto).".replace(".", ",", 1))
     print(f"{'Estrategia':<28}{'Valor final':>13}{'P10–P90':>22}{'vs mant.':>10}{'Comis.':>9}{'APR':>8}"
           f"{'Rent':>8}{'En rango':>10}{'P(pérd.)':>10}")
     for r in res["rangos"]:

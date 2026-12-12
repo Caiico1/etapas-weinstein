@@ -343,6 +343,18 @@ Además, el simulador aplica solo tres correcciones que no se eligen en pantalla
   a 30–90 días la media entre 30 y 90 quedó en ×0,94–1,12, frente a ×1,13–1,31 con 90. Anualizar la última
   semana, como el APR de MetaPro, se pasa: ×0,45 a 7 días. Sin pico, los 90 días siguen siendo lo más
   preciso. Si eliges 30 días o todo el histórico, se respeta tu elección.
+- **Media exponencial de 14 días (12-dic-2026), hasta 30 días de plazo:** con «Últimos 90 días», a plazos de
+  hasta 30 días el nivel es ahora la **media móvil exponencial** de las comisiones, con vida media de 14 días
+  (lo de ayer pesa más, lo de hace dos semanas la mitad, lo de hace un mes una cuarta parte), en lugar del
+  salto entre 90 y 30 días de la regla del pico. Motivo: ese salto casi duplicaba la previsión de un día para
+  otro cuando un desplome entraba o salía de la última semana (WBTC/WETH 0,3 % de Ethereum, 11→12-dic-2026:
+  de 41,8 $ a 23,3 $ de comisiones a 7 días con 5.000 $). Medido con el simulador completo (12 pools, 1.260
+  aperturas por plazo, nov-2024 a dic-2026): error de las comisiones fuera de muestra 0,380 frente a 0,427 a
+  7 días y 0,374 frente a 0,420 a 30; tras un pico, 0,367 frente a 0,457 y 0,286 frente a 0,398; mejor los dos
+  años, misma horquilla P10–P90 (81 % y 80 %) y real ÷ simulado 1,00, sin cambiar el ajuste común. El error
+  del valor final a 30 días sube un 4 %. Las rampas graduales entre 90 y 30 días no mejoraban. A más de 30
+  días sigue la regla del pico (no está medido). El aviso «pico de comisiones» se mantiene como información.
+  Estudios: `tools/validar_pico_gradual.py` y `tools/validar_pico_simulador.py`.
 - **Comisiones por plazo:** ×1,08 a 7 días, ×1 a 30, ×0,95 a 90 y ×0,91 a 180.
 - **Volatilidad:** los movimientos del precio se escalan a la volatilidad de los **últimos 90 días** del
   pool frente a sus dos años, y se ensanchan con el plazo: ×1 a 7 días, ×1,16 a 30 y ×1,29 a partir de 90.
