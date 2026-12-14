@@ -96,6 +96,21 @@ NIVEL_DIAS = 90
 PICO_RATIO = 2.0
 NIVEL_EWMA_VIDA = 14
 NIVEL_EWMA_PLAZO = 30
+# 14-dic-2026: antes de la media exponencial, cada día de comisiones se recorta a RECORTE_DIA veces la mediana
+# de los RECORTE_REF_DIAS días anteriores (solo pasado). Un pico de pocos días arrastraba la media semanas:
+# cbBTC/WETH 0,3 % de Base, tras 172.000 $ en 3–5-dic (día normal ~5.000 $), 1,27 veces la media del
+# histórico frente a 0,39 la última semana. Medido (tools/validar_pico_recorte.py: 54 pools, 46.053 aperturas
+# diarias, previsión de 7 días): error fuera de muestra 0,394 frente a 0,404, mejor los dos años; tras un pico
+# (algún día de los 14 anteriores > 5 × mediana) 0,471 frente a 0,500 y real ÷ previsto 1,00 frente a 0,80
+# (se pasaba un 25 %). k = 5–7 iguales; con 2–3 se queda corto tras el pico. Con el simulador completo
+# (tools/validar_pico_simulador.py, 12 pools, 1.260 aperturas por plazo), error de comisiones a 7/30 días:
+# sin recorte 0,365/0,386, 5× 0,380/0,389, 7× 0,374/0,378, 10× 0,371/0,378. Se elige 7×: el mejor en el
+# estudio amplio y a 30 días, y tras un pico se pasa un 7 % (10×: 13 %). Recortar quita de media comisiones
+# que sí vuelven (real ÷ simulado 1,09/1,12 a 7/30 días): RECORTE_AJUSTE lo devuelve solo en este tramo
+# (plazo ≤ NIVEL_EWMA_PLAZO), sin tocar AJUSTE_COMISIONES, que vale para todos los plazos.
+RECORTE_DIA = 7.0
+RECORTE_REF_DIAS = 30
+RECORTE_AJUSTE = 1.08
 # Días de histórico de los escenarios: con 730 la horquilla P10–P90 recoge mejor los años movidos
 # (aperturas del último año: 68–77 % dentro frente a 64–75 % con 365) sin cambiar las comisiones.
 HISTORIA_DIAS = 730
@@ -207,14 +222,15 @@ class History:
         recent = y[hrs > hrs[-1] - np.timedelta64(dias, "D")]
         return float(recent.mean() / y.mean()) if len(recent) else 1.0
 
-    def nivel_ewma(self, vida: float = NIVEL_EWMA_VIDA) -> float:
-        """Media móvil exponencial (vida media `vida` días) de las comisiones por unidad de liquidez frente a
-        la media del histórico."""
+    def nivel_ewma(self, vida: float = NIVEL_EWMA_VIDA, recorte: float | None = RECORTE_DIA) -> float:
+        """Media móvil exponencial (vida media `vida` días) de las comisiones por unidad de liquidez, con los
+        días de pico recortados (ver RECORTE_DIA; None = sin recorte), frente a la media del histórico."""
         y = np.nan_to_num(np.asarray(self.q0 + self.q1, float))
         if not len(y) or y.mean() <= 0:
             return 1.0
+        yr = recortar_dias(y, recorte) if recorte else y
         a = 1 - 0.5 ** (1 / (vida * 24))
-        return float(pd.Series(y).ewm(alpha=a, adjust=True).mean().iloc[-1] / y.mean())
+        return float(pd.Series(yr).ewm(alpha=a, adjust=True).mean().iloc[-1] / y.mean())
 
     def nivel_efectivo(self, dias: int | None = NIVEL_DIAS, plazo: float = 30) -> dict:
         """Nivel de comisiones que usan los escenarios: el de `dias` o, con el de por defecto, la media
@@ -227,13 +243,29 @@ class History:
         n7, n30 = self.nivel(7), self.nivel(30)
         pico = n7 / n if n > 0 else 0.0
         if plazo <= NIVEL_EWMA_PLAZO:
-            return {"factor": self.nivel_ewma(), "ventana": f"media exponencial {NIVEL_EWMA_VIDA} d",
+            return {"factor": self.nivel_ewma() * RECORTE_AJUSTE, "ventana": f"media exponencial {NIVEL_EWMA_VIDA} d",
                     "pico": pico if pico > PICO_RATIO else None}
         if pico <= PICO_RATIO:
             return {"factor": n, "ventana": f"{dias} d", "pico": None}
         if plazo <= 14:
             return {"factor": n30, "ventana": "30 d (tras un pico)", "pico": pico}
         return {"factor": math.sqrt(n30 * n), "ventana": "entre 30 y 90 d (tras un pico)", "pico": pico}
+
+
+def recortar_dias(y: np.ndarray, k: float = RECORTE_DIA, dias_ref: int = RECORTE_REF_DIAS) -> np.ndarray:
+    """Comisiones por hora con cada bloque de 24 h (contado desde la última hora) recortado a k veces la
+    mediana de los `dias_ref` bloques anteriores (con al menos 7); las horas del día se escalan en proporción."""
+    n = len(y) // 24
+    if n < 8:
+        return y
+    off = len(y) - n * 24
+    d = y[off:].reshape(n, 24).sum(axis=1)
+    med = pd.Series(d).rolling(dias_ref, min_periods=7).median().shift(1).to_numpy()
+    cap = np.where(np.isfinite(med) & (med > 0), k * med, np.inf)
+    f = np.where(d > cap, cap / np.where(d > 0, d, 1.0), 1.0)
+    out = y.copy()
+    out[off:] = (y[off:].reshape(n, 24) * f[:, None]).ravel()
+    return out
 
 
 def features(pool: dict, df: pd.DataFrame) -> History:

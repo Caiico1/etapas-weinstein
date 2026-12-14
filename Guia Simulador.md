@@ -355,6 +355,19 @@ Además, el simulador aplica solo tres correcciones que no se eligen en pantalla
   del valor final a 30 días sube un 4 %. Las rampas graduales entre 90 y 30 días no mejoraban. A más de 30
   días sigue la regla del pico (no está medido). El aviso «pico de comisiones» se mantiene como información.
   Estudios: `tools/validar_pico_gradual.py` y `tools/validar_pico_simulador.py`.
+- **Días de pico recortados (14-dic-2026), hasta 30 días de plazo:** antes de la media exponencial, cada día
+  cuenta como mucho **7 veces la mediana de los 30 días anteriores**, y el nivel resultante se multiplica por
+  **1,08** (recortar quita de media comisiones que sí vuelven). Un pico de dos o tres días arrastraba la media
+  durante semanas: en cbBTC/WETH 0,3 % de Base, tras 172.000 $ de comisiones del 3 al 5 de diciembre (un día
+  normal ronda los 5.000 $), el nivel salía a 1,27 veces la media del histórico, con la última semana en
+  0,39; con el recorte, 0,64.
+  - Estudio amplio (54 pools, 46.053 aperturas diarias, previsión de 7 días, fuera de muestra): error 0,393
+    frente a 0,404, mejor los dos años; tras un pico, lo real fue ×0,93 lo previsto frente a ×0,80 (se pasaba
+    un 25 %). Con 5× acierta tras el pico, pero empeora en el simulador completo; con 2–3× se queda corto.
+  - Simulador completo (12 pools, 1.260 aperturas por plazo): error de comisiones 0,369 frente a 0,361 a 7 días
+    (empate dentro del ruido) y 0,381 frente a 0,388 a 30; con un pico en la última semana, 0,313 frente a
+    0,342 y 0,311 frente a 0,342. Real ÷ simulado 1,01/1,04 y horquilla P10–P90 en el 79 %, igual que antes.
+  - Estudios: `tools/validar_pico_recorte.py` y `tools/validar_pico_simulador.py --reglas actual,ewma14,recorte7`.
 - **Comisiones por plazo:** ×1,08 a 7 días, ×1 a 30, ×0,95 a 90 y ×0,91 a 180.
 - **Volatilidad:** los movimientos del precio se escalan a la volatilidad de los **últimos 90 días** del
   pool frente a sus dos años, y se ensanchan con el plazo: ×1 a 7 días, ×1,16 a 30 y ×1,29 a partir de 90.

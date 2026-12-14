@@ -422,7 +422,7 @@ def test_nivel_reciente_reescala_las_comisiones_de_los_escenarios():
     con = S.bootstrap(h, 24 * 30, 500, ajuste=1.0, nivel_dias=90, seed=1)
     sin = S.bootstrap(h, 24 * 30, 500, ajuste=1.0, nivel_dias=None, seed=1)
     ef = h.nivel_efectivo(90, 30)["factor"]                      # a 30 días, la media exponencial de 14 d
-    assert 0.45 < ef < 0.6
+    assert 0.45 < ef / S.RECORTE_AJUSTE < 0.6
     assert con.q1 == pytest.approx(sin.q1 * ef)
     assert np.array_equal(con.sp, sin.sp)                        # el precio no cambia
 
@@ -434,7 +434,7 @@ def test_nivel_adaptativo_tras_un_pico_de_comisiones():
     h = S.features(POOL, df)
     n90, n30, n7 = h.nivel(90), h.nivel(30), h.nivel(7)
     assert n7 / n90 > S.PICO_RATIO
-    ew = h.nivel_ewma()
+    ew = h.nivel_ewma() * S.RECORTE_AJUSTE
     assert n90 < ew < n7                                         # reacciona al pico sin anualizar la semana
     corto = h.nivel_efectivo(90, 7)
     assert corto["factor"] == pytest.approx(ew) and corto["pico"] > S.PICO_RATIO and "exponencial" in corto["ventana"]
@@ -457,9 +457,25 @@ def test_nivel_exponencial_no_salta_cuando_el_pico_sale_de_la_semana():
     assert abs(math.log(despues / antes)) < math.log(1.3)        # un día después, menos de un 30 % de cambio
 
 
+def test_nivel_exponencial_recorta_los_dias_de_pico():
+    df = _walk(n=24 * 360, vol=0.002)
+    base = S.features(POOL, df.copy()).nivel_ewma()
+    t = df["hour"].iloc[-1]
+    dias = (df["hour"] > t - pd.Timedelta(days=11)) & (df["hour"] <= t - pd.Timedelta(days=8))
+    df.loc[dias, ["fee_growth0", "fee_growth1"]] *= 30           # tres días cobrando 30 veces lo normal
+    h = S.features(POOL, df)
+    sin, con = h.nivel_ewma(recorte=None), h.nivel_ewma()
+    assert sin > 2 * base                                        # sin recorte, el pico arrastra la media
+    assert con < 1.5 * base                                      # con recorte, cada día cuenta como mucho 7 × mediana
+    y = np.ones(24 * 40)
+    y[-24:] = 100
+    r = S.recortar_dias(y)
+    assert r[-24:].sum() == pytest.approx(S.RECORTE_DIA * 24) and np.array_equal(r[:-24], y[:-24])
+
+
 def test_sin_pico_el_nivel_es_la_media_exponencial():
     h = S.features(POOL, _walk(n=24 * 360, vol=0.002))
-    assert h.nivel_efectivo(90, 7) == {"factor": pytest.approx(h.nivel_ewma()),
+    assert h.nivel_efectivo(90, 7) == {"factor": pytest.approx(h.nivel_ewma() * S.RECORTE_AJUSTE),
                                        "ventana": "media exponencial 14 d", "pico": None}
     assert h.nivel_efectivo(90, 60) == {"factor": h.nivel(90), "ventana": "90 d", "pico": None}
 

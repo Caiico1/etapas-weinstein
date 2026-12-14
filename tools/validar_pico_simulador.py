@@ -42,6 +42,15 @@ def _usar(regla: str) -> None:
     if regla == "actual":
         S.History.nivel_efectivo = _ORIGINAL
         return
+    if regla.startswith("recorte"):                    # media exponencial de 14 d con los días recortados a k×
+        k = float(regla.removeprefix("recorte"))
+
+        def nivel_rec(self, dias=S.NIVEL_DIAS, plazo=30):
+            if dias != S.NIVEL_DIAS or plazo > S.NIVEL_EWMA_PLAZO:
+                return _ORIGINAL(self, dias, plazo)
+            return {"factor": self.nivel_ewma(recorte=k), "ventana": regla, "pico": None}
+        S.History.nivel_efectivo = nivel_rec
+        return
     vida = float(regla.removeprefix("ewma"))
 
     def nivel_ewma(self, dias=S.NIVEL_DIAS, plazo=30):
@@ -51,7 +60,7 @@ def _usar(regla: str) -> None:
         if not len(y) or y.mean() <= 0:
             return {"factor": 1.0, "ventana": regla, "pico": None}
         a = 1 - 0.5 ** (1 / (vida * 24))
-        e = pd.Series(y).ewm(alpha=a, adjust=True).mean().iloc[-1]
+        e = pd.Series(y).ewm(alpha=a, adjust=True).mean().iloc[-1]   # sin recorte de días
         return {"factor": float(e / y.mean()), "ventana": regla, "pico": None}
     S.History.nivel_efectivo = nivel_ewma
 
@@ -102,15 +111,17 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--procesos", type=int, default=4)
     ap.add_argument("--salida", default="out/validar_pico_simulador.json")
+    ap.add_argument("--reglas", default=",".join(REGLAS), help="p. ej. actual,ewma14,recorte5,recorte7")
     a = ap.parse_args(argv)
+    reglas = tuple(a.reglas.split(","))
     pools = A.reference_pools(S.HISTORIA_DIAS + ULTIMOS + max(PLAZOS) + 30)
-    jobs = [(k, c, d, rg) for d in PLAZOS for rg in REGLAS for k, c in pools]
-    print(f"{len(pools)} pools × {len(PLAZOS)} plazos × {len(REGLAS)} reglas = {len(jobs)} calibraciones", flush=True)
+    jobs = [(k, c, d, rg) for d in PLAZOS for rg in reglas for k, c in pools]
+    print(f"{len(pools)} pools × {len(PLAZOS)} plazos × {len(reglas)} reglas = {len(jobs)} calibraciones", flush=True)
     t0 = time.time()
     with ProcessPoolExecutor(a.procesos) as ex:
         rows = pd.DataFrame([d for det in ex.map(_job, jobs) for d in det])
     n = rows.groupby(["pool", "red", "dias", "fecha"])["regla"].transform("nunique")
-    rows = rows[n == len(REGLAS)].copy()
+    rows = rows[n == len(reglas)].copy()
     corte = pd.Timestamp(rows["fecha"].max()) - pd.Timedelta(days=365)
     rows["año"] = np.where(pd.to_datetime(rows["fecha"]) <= corte, "año 1", "año 2")
     # factor común fuera de muestra: real ÷ simulado del OTRO año, por regla y plazo
