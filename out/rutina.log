@@ -791,3 +791,11 @@
     ETH/USDC oportunidad con 5,000 $: la propuesta anterior (Diario · Uniswap v3 · Base · WETH/USDC 0,05 %) ya no cumple los criterios. vigilar: paso 1 (etapa): diario apta · semanal apta · mensual apta. Paso 2, lo más cercano: ciclo semanal en Uniswap v3 · Base · WETH/USDC 0,05 %, neto estimado +17.59 $ por ciclo (rinde menos que depositar los mismos tokens en Aave; para abrir necesitaría unas comisiones 1,0 veces las de hoy)
 2026-12-15 19:57 UTC · 4/4 activos analizados · 1 cambios desde 2026-12-14
     ETH/USDC oportunidad con 5,000 $: la propuesta anterior (Diario · Uniswap v3 · Base · WETH/USDC 0,05 %) ya no cumple los criterios. vigilar: paso 1 (etapa): diario apta · semanal apta · mensual apta. Paso 2, lo más cercano: ciclo semanal en Uniswap v3 · Base · WETH/USDC 0,05 %, neto estimado +44.56 $ por ciclo (rentable, pero el precio está lejos de la media de 20 (2,7 ATR por debajo, -35,2 %): la apertura se hace en su entorno (Barrio Sésamo, Píldora 3); esperar a que vuelva a menos de 2 ATR)
+2026-12-16 01:34 UTC · 4/4 activos analizados · 1 cambios desde 2026-12-15
+    ETH/BTC oportunidad con 5,000 $: ABRIR: paso 1 (etapa): diario apta · semanal apta · mensual apta. Paso 2: ciclo semanal en Uniswap v3 · Base · WETH/cbBTC 0,30 %, rango 0.0293395 – 0.0328821, neto estimado +12.19 $ por ciclo (+12.7% anual; con margen +7.47 $)
+    AVISO BTC Uniswap v3 · Base · cbBTC/USDC 0,05 %: no se pudo leer el pool on-chain (TimeoutError)
+    AVISO BTC Uniswap v3 · Base · cbBTC/USDC 0,05 %: no se pudo leer el pool on-chain (TimeoutError)
+    AVISO BTC Uniswap v3 · Base · cbBTC/USDC 0,05 %: no se pudo leer el pool on-chain (TimeoutError)
+    AVISO ETH Uniswap v3 · Base · WETH/USDC 0,05 %: no se pudo leer el pool on-chain (TimeoutError)
+    AVISO ETH Uniswap v3 · Base · WETH/USDC 0,05 %: no se pudo leer el pool on-chain (TimeoutError)
+    AVISO ETH Uniswap v3 · Base · WETH/USDC 0,05 %: no se pudo leer el pool on-chain (TimeoutError)
