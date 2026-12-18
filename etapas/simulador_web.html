@@ -254,6 +254,8 @@ summary{cursor:pointer;color:var(--text)}
 <script>
 const COLORS=["#f2c230","#6f7cff","#4fd18b","#f06a6a","#36c5e0","#c47dff","#ff9f43","#9aa3c7"];
 const nf0=new Intl.NumberFormat("es-ES",{maximumFractionDigits:0,useGrouping:"always"});
+// TVL en M$; en Uniswap v4 MetaProDB no lo tiene (un solo contrato guarda los fondos de todos los pools)
+const tvlTxt=p=>p.tvl!=null?(p.tvl/1e6).toLocaleString("es-ES",{maximumFractionDigits:1})+" M$":(p.version==="v4"?"sin dato (v4)":"?");
 const $=id=>document.getElementById(id);
 let ranges=["±5%","±10%","±20%"], last=null, timer=null;
 
@@ -296,7 +298,7 @@ async function loadPools(){
     const list=byChain[c].sort((a,b)=>alfa(par(a.label),par(b.label))||com(a.label)-com(b.label)||alfa(a.version,b.version));
     const g=document.createElement("optgroup"); g.label=c;
     list.forEach(p=>{const o=document.createElement("option");o.value=p.chain+"|"+p.pool_id;
-      o.textContent=`${p.label} · ${p.version} · TVL ${p.tvl?nf0.format(p.tvl/1e6)+" M$":"?"}`;g.appendChild(o);});
+      o.textContent=`${p.label} · ${p.version} · TVL ${tvlTxt(p)}`;g.appendChild(o);});
     sel.appendChild(g);
   }
   const pref=ps.find(p=>p.chain==="base"&&p.label==="WETH/USDC 0.05%")||ps[0];
@@ -404,7 +406,7 @@ function rankDrawFees(k){
   $("rankTab").innerHTML=`<thead><tr><th>#</th><th class="lab">Pool</th><th>TVL</th><th>Rango</th><th>Comisiones<br><span style="font-weight:400">(mediana, ${k.dias} d)</span></th><th>APR<br><span style="font-weight:400">(real, con tiempo fuera)</span></th><th>En rango</th><th>Acaba abajo · arriba<br><span style="font-weight:400">(todo activo · todo estable)</span></th><th>Escenario malo<br><span style="font-weight:400">(P10)</span></th><th>vs mantener<br><span style="font-weight:400">(media)</span></th><th>Media de 20<br><span style="font-weight:400">(${k.dias<=14?"semanal":"mensual"})</span></th><th>Fiabilidad</th><th></th></tr></thead><tbody>`+
     k.pools.slice(0,30).map((p,i)=>`<tr><td class="mut">${i+1}</td>
       <td class="lab">${esc(p.label)} <span class="mut">${esc(p.chain)} ${esc(p.version)}</span></td>
-      <td class="mut">${(p.tvl/1e6).toLocaleString("es-ES",{maximumFractionDigits:1})} M$</td>
+      <td class="mut">${tvlTxt(p)}</td>
       <td>${esc(p.ancho)}<br><span class="mut">${price(p.lo)}–${price(p.hi)}</span></td>
       <td class="pos"><b>${usd(p.comisiones)}</b></td><td>${pct0(p.apr)}</td><td>${pct0(p.en_rango)}</td>
       <td class="mut">${pct0(p.acaba.debajo)} · ${pct0(p.acaba.encima)}</td>
@@ -432,7 +434,7 @@ function rankDraw(k){
   $("rankTab").innerHTML=`<thead><tr><th>#</th><th class="lab">Pool</th><th>TVL</th><th>Mejor ancho</th><th>vs mantener<br><span style="font-weight:400">(media)</span></th><th>Comisiones</th><th>En rango</th><th>Valor final<br><span style="font-weight:400">(media)</span></th><th>Escenario malo<br><span style="font-weight:400">(P10)</span></th><th>vs sin riesgo</th><th>Media de 20<br><span style="font-weight:400">(${k.dias<=14?"semanal":"mensual"})</span></th><th>Fiabilidad</th><th></th></tr></thead><tbody>`+
     k.pools.slice(0,30).map((p,i)=>`<tr${i===top?' class="grp"':''}><td class="mut">${i+1}</td>
       <td class="lab">${esc(p.label)} <span class="mut">${esc(p.chain)} ${esc(p.version)}</span></td>
-      <td class="mut">${(p.tvl/1e6).toLocaleString("es-ES",{maximumFractionDigits:1})} M$</td>
+      <td class="mut">${tvlTxt(p)}</td>
       <td>${esc(p.ancho)}</td>
       <td class="${cls(p.vs_media)}"><b>${usd(p.vs_media,true)}</b></td>
       <td>${usd(p.comisiones)}</td><td>${Math.round(p.en_rango*100)} %</td>
@@ -499,7 +501,7 @@ function cmpDraw(c){
   const head=`<thead><tr><th>Pool (${esc(c.par)})</th><th>TVL</th><th>Fiabilidad</th><th>Comisiones</th><th>APR</th><th>vs mantener<br>media</th><th>vs mantener<br>mediana</th><th>Valor final<br>P50 · P10</th><th>En rango</th><th>Su mejor ancho<br>(media)</th></tr></thead>`;
   const rows=c.pools.map(p=>{
     const name=`${esc(p.label)} <span class="mut">${p.chain} ${p.version}</span>${p.es_este?' <span class="mut">· este</span>':""}`;
-    const tvl=p.tvl?(p.tvl/1e6).toLocaleString("es-ES",{maximumFractionDigits:1})+" M$":"?";
+    const tvl=tvlTxt(p);
     if(p.error) return `<tr><td class="name">${name}</td><td>${tvl}</td><td colspan="8" class="mut">${esc(p.error)}</td></tr>`;
     const r=p.rango;
     return `<tr data-pool="${p.chain}|${p.pool_id}" style="cursor:pointer${p.es_este?";background:#191d3c":""}"><td class="name">${name}</td><td>${tvl}</td>`+

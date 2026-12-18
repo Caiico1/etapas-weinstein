@@ -182,7 +182,7 @@ class History:
     liquidity_now: float     # mediana de la liquidez activa de los últimos 7 días
     swap_fee: float          # comisión del pool (fracción) para el cambio al abrir
     hour_now: pd.Timestamp
-    tvl_now: float = 0.0     # TVL de la última hora con dato ($)
+    tvl_now: float | None = 0.0   # TVL de la última hora con dato ($); None si no se conoce (Uniswap v4)
     picos_quitados: int = 0  # horas de comisiones fantasma anuladas (ver quitar_picos)
     concentracion_bruta: float | None = None   # concentración antes de quitarlas
 
@@ -284,7 +284,7 @@ def features(pool: dict, df: pd.DataFrame) -> History:
     h = History(pool, df, 2 * np.log(sp[1:] / sp[:-1]), np.log(u1[1:] / u1[:-1]),
                 g0 * sp[1:], g1 / sp[1:], float(sp[-1]), float(u1[-1]),
                 float(np.median(recent)) if len(recent) else 0.0, fee, df["hour"].iloc[-1],
-                float(tvl.iloc[-1]) if len(tvl) else 0.0)
+                float(tvl.iloc[-1]) if len(tvl) else None)
     return quitar_picos(h)
 
 
@@ -939,7 +939,8 @@ def comparar(pool_id: str, chain: str, rango: str = "P10-P90", capital: float = 
     if base is None:
         raise ValueError("ese pool no tiene datos recientes")
     par = par_de(base)
-    grupo = [p for p in todos if par_de(p) == par and ((p["tvl"] or 0) >= min_tvl or p is base)]
+    # sin TVL (v4: un solo contrato guarda los fondos de todos sus pools) no se descarta: no se sabe si es pequeño
+    grupo = [p for p in todos if par_de(p) == par and (p["tvl"] is None or p["tvl"] >= min_tvl or p is base)]
     filas = []
     for p in grupo:
         try:
@@ -1126,7 +1127,10 @@ def fiabilidad(h: History, dias: int, calib: dict | None = None, revert: dict | 
         malos.append((1, f"el {conc * 100:.0f} % de sus comisiones del histórico está en el 0,1 % de horas más altas: "
                          "son excursiones del precio, dentro de la hora, a ticks casi vacíos, que un LP de un rango "
                          "normal no cobra y el simulador, con datos horarios, sí le atribuye"))
-    if h.tvl_now < MIN_TVL / 4:
+    if h.tvl_now is None:
+        malos.append((0, "MetaProDB no tiene su TVL (en Uniswap v4 un solo contrato guarda los fondos de todos los "
+                         "pools): no se puede comprobar que sea un pool grande como los validados"))
+    elif h.tvl_now < MIN_TVL / 4:
         malos.append((1, f"TVL de {h.tvl_now / 1e6:.2f} M$: comisiones muy ruidosas"))
     elif h.tvl_now < MIN_TVL:
         malos.append((0, f"TVL de {h.tvl_now / 1e6:.1f} M$ (lo validado es > {MIN_TVL / 1e6:.0f} M$)"))

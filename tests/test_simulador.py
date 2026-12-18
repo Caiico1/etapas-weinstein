@@ -165,6 +165,8 @@ def test_fiabilidad_semaforo():
     assert S.fiabilidad(_hist_fiab(740, 5e6), 180)["nivel"] == "media"        # plazo largo
     assert S.fiabilidad(_hist_fiab(100, 5e6), 30)["nivel"] == "baja"
     assert S.fiabilidad(_hist_fiab(740, 1e5), 30)["nivel"] == "baja"
+    v4 = S.fiabilidad(_hist_fiab(740, None), 30)                             # v4: TVL desconocido, no 0
+    assert v4["nivel"] == "media" and any("TVL" in m for m in v4["motivos"])
     h = _hist_fiab(740, 5e6)
     ok = {"dias": 30, "comisiones": 1.05, "cobertura": 0.8, "pruebas": 50}
     assert S.fiabilidad(h, 30, ok)["nivel"] == "alta"
@@ -230,12 +232,13 @@ def test_comparar_misma_estrategia_en_los_pools_del_par():
     otro = {**POOL, "pool_id": "0x1", "chain": "ethereum", "label": "WETH/USDT 0.3%", "symbol1": "USDT", "tvl": 9e6}
     chico = {**POOL, "pool_id": "0x2", "tvl": 5e4}
     btc = {**POOL, "pool_id": "0x3", "symbol0": "WBTC", "tvl": 9e6}
-    cand = [{**POOL, "tvl": 5e6}, otro, chico, btc]
-    series = {"0x0": _walk(seed=1), "0x1": _walk(seed=1, g0=4e-14, g1=8e-5)}
+    v4 = {**POOL, "pool_id": "0x4", "version": "v4", "tvl": None}         # v4: sin TVL, no se descarta
+    cand = [{**POOL, "tvl": 5e6}, otro, chico, btc, v4]
+    series = {"0x0": _walk(seed=1), "0x1": _walk(seed=1, g0=4e-14, g1=8e-5), "0x4": _walk(seed=2)}
     cargar = lambda p, c, hh: S.features(next(x for x in cand if x["pool_id"] == p), series[p])
     res = S.comparar("0x0", "base", "±10%", dias=14, escenarios=200, cargar=cargar, candidatos=cand)
     assert res["par"] == "ETH/USD"
-    assert {f["pool_id"] for f in res["pools"]} == {"0x0", "0x1"}        # ni el de poco TVL ni el de BTC
+    assert {f["pool_id"] for f in res["pools"]} == {"0x0", "0x1", "0x4"}  # ni el de poco TVL ni el de BTC
     assert [f["es_este"] for f in res["pools"]].count(True) == 1
     assert res["pools"][0]["rango"]["vs_media"] >= res["pools"][1]["rango"]["vs_media"]
     assert res["pools"][0]["pool_id"] == "0x1"                           # cobra el doble con el mismo precio
