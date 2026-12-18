@@ -132,11 +132,11 @@
   },
   "posiciones": {
     "ETH/BTC 0.0265741-0.0297531": "fuera por arriba",
-    "ETH/BTC 0.0241901-0.0313411": "fuera por arriba"
+    "ETH/BTC 0.0241901-0.0313411": "cerca del máximo"
   },
   "oportunidades": {
     "BTC/USDC 5000 todas": "",
     "ETH/USDC 5000 todas": "",
-    "BTC/ETH 5000 todas": "Semanal · Uniswap v3 · Base · WETH/cbBTC 0,30 %"
+    "BTC/ETH 5000 todas": "Semanal · Uniswap v3 · Base · WETH/cbBTC 0,05 %"
   }
 }
