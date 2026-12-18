@@ -6,8 +6,8 @@ saltaba la mitad. Aquí se comprueba con el método de `simulador.calibrar` (esc
 antes de cada fecha frente a lo que pasó de verdad, en dólares): las mismas aperturas para cada regla.
 
 Reglas: «actual» (nivel_efectivo de hoy), «ewma14» y «ewma21» (nivel = EWMA de las comisiones por unidad
-de liquidez ÷ media del histórico, a cualquier plazo ≤ 90 días). La regla se cambia solo dentro de este
-script (no toca el simulador).
+de liquidez ÷ media del histórico, a cualquier plazo ≤ 90 días). Cada regla es una `nivel_comisiones.Politica`
+que se pasa al simulador (no se toca su código).
 
 Métricas por regla y plazo: cobertura P10–P90 del valor final; comisiones real ÷ simuladas (mediana por
 pool y total); error por apertura = mediana de |log(real ÷ simulado)| de las comisiones con el factor
@@ -28,6 +28,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from etapas import nivel_comisiones as NC             # noqa: E402
 from etapas import simulador as S                      # noqa: E402
 from etapas import simulador_aviso as A                # noqa: E402
 
@@ -35,34 +36,17 @@ REGLAS = ("actual", "ewma14", "ewma21")
 PLAZOS = {7: 7, 30: 7}                                 # plazo → días entre aperturas
 ULTIMOS = 730
 ANCHO = 0.10
-_ORIGINAL = S.History.nivel_efectivo
 
 
-def _usar(regla: str) -> None:
+def politica(regla: str) -> NC.Politica:
+    """La política de nivel de cada regla (se pasa al simulador; no se toca su código)."""
     if regla == "actual":
-        S.History.nivel_efectivo = _ORIGINAL
-        return
+        return NC.POR_DEFECTO
     if regla.startswith("recorte"):                    # media exponencial de 14 d con los días recortados a k×
-        k = float(regla.removeprefix("recorte"))
-
-        def nivel_rec(self, dias=S.NIVEL_DIAS, plazo=30):
-            if dias != S.NIVEL_DIAS or plazo > S.NIVEL_EWMA_PLAZO:
-                return _ORIGINAL(self, dias, plazo)
-            return {"factor": self.nivel_ewma(recorte=k), "ventana": regla, "pico": None}
-        S.History.nivel_efectivo = nivel_rec
-        return
-    vida = float(regla.removeprefix("ewma"))
-
-    def nivel_ewma(self, dias=S.NIVEL_DIAS, plazo=30):
-        if dias != S.NIVEL_DIAS or plazo > 90:
-            return _ORIGINAL(self, dias, plazo)
-        y = np.nan_to_num(np.asarray(self.q0 + self.q1, float))
-        if not len(y) or y.mean() <= 0:
-            return {"factor": 1.0, "ventana": regla, "pico": None}
-        a = 1 - 0.5 ** (1 / (vida * 24))
-        e = pd.Series(y).ewm(alpha=a, adjust=True).mean().iloc[-1]   # sin recorte de días
-        return {"factor": float(e / y.mean()), "ventana": regla, "pico": None}
-    S.History.nivel_efectivo = nivel_ewma
+        return NC.POR_DEFECTO.con(recorte=float(regla.removeprefix("recorte")), recorte_ajuste=1.0)
+    # EWMA de vida media N días, sin recorte, a cualquier plazo ≤ 90 días
+    return NC.POR_DEFECTO.con(ewma_vida=float(regla.removeprefix("ewma")), ewma_plazo=90, recorte=None,
+                              recorte_ajuste=1.0)
 
 
 def _r_por_fecha(key, chain) -> dict:
@@ -82,8 +66,7 @@ def _r_por_fecha(key, chain) -> dict:
 def _job(args):
     key, chain, dias, regla = args
     try:
-        _usar(regla)
-        r = S.calibrar(key, chain, dias, ANCHO, ultimos=ULTIMOS, paso=PLAZOS[dias])
+        r = S.calibrar(key, chain, dias, ANCHO, ultimos=ULTIMOS, paso=PLAZOS[dias], politica=politica(regla))
         rs = _r_por_fecha(key, chain)
         det = [{**d, "pool": r["pool"], "red": r["red"], "dias": dias, "regla": regla,
                 "r": rs.get(d["fecha"], np.nan)} for d in r["detalle"]]

@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import backtest as B
+from . import nivel_comisiones as NC
 from . import simulador as S
 from . import simulador_historial as HIST
 from .exclusiones import pool_permitido
@@ -64,13 +65,18 @@ def simular(q: dict) -> dict:
         h = _history(pool_id, chain, historia, _hora_actual())
     res = S.run(pool_id, chain, rangos, float(g("capital", 5000)), int(g("dias", 30)), historia,
                 int(g("escenarios", 1000)), int(g("bloque", 168)), g("tendencia", "neutral"),
-                float(g("gas")) if g("gas", "") else None, h=h, ajuste=float(g("ajuste", S.AJUSTE_COMISIONES)),
-                nivel_dias=int(g("nivel", S.NIVEL_DIAS)) or None)
+                float(g("gas")) if g("gas", "") else None, h=h, politica=_politica(q))
     try:                                   # guardarla para compararla con lo real cuando venza (local)
         HIST.registrar(res)
     except Exception:                      # noqa: BLE001 (el historial no debe tumbar la simulación)
         traceback.print_exc()
     return res
+
+
+def _politica(q: dict) -> NC.Politica:
+    """La política de nivel de comisiones que piden los campos «Ajuste comisiones» y «Nivel» de la pantalla."""
+    g = lambda k, d: q.get(k, [d])[0]
+    return NC.Politica(dias=int(g("nivel", NC.NIVEL_DIAS)) or None, ajuste=float(g("ajuste", NC.AJUSTE_COMISIONES)))
 
 
 def historial(q: dict) -> dict:
@@ -96,8 +102,7 @@ def optimizar(q: dict) -> dict:
     g = lambda k, d: q.get(k, [d])[0]
     h = _cargar(c["pool_id"], c["chain"], c["historia"])
     return S.optimizar(c["pool_id"], c["chain"], c["capital"], c["dias"], c["historia"], c["escenarios"],
-                       tendencia=c["tendencia"], h=h, ajuste=float(g("ajuste", S.AJUSTE_COMISIONES)),
-                       nivel_dias=int(g("nivel", S.NIVEL_DIAS)) or None, criterio=g("criterio", "media"))
+                       tendencia=c["tendencia"], h=h, politica=_politica(q), criterio=g("criterio", "media"))
 
 
 def comparar(q: dict) -> dict:

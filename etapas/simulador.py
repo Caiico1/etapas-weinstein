@@ -41,6 +41,8 @@ import numpy as np
 import pandas as pd
 
 from . import backtest as B
+from . import nivel_comisiones as NC
+from .nivel_comisiones import NIVEL_DIAS
 
 GAS = {"ethereum": 5.0}            # $ por transacción; L2: 0,05 (igual que el backtest). Validaciones y sin red
 GAS_ABRIR = 500_000                # unidades de gas de abrir una posición (aprobaciones incluidas)
@@ -67,68 +69,14 @@ def gas_hoy(chain: str) -> float:
         _GAS_CACHE[chain] = (time.time(), v)
     return v
 PCTS = (5, 10, 25, 50, 75, 90, 95)
-# Nivel de comisiones: los escenarios conservan la forma del histórico (semanas tranquilas y movidas)
-# pero se reescalan al nivel de los últimos NIVEL_DIAS (media de comisiones por unidad de liquidez,
-# invariante a la escala, frente a la media del histórico) y por un factor común AJUSTE_COMISIONES.
-# Validado fuera de muestra (22-nov-2026, 23 pools, aperturas de dos años, factor calibrado con un
-# año y aplicado al otro): sesgo 0,94–1,07 y 83–87 % de los pools dentro de ±20 %, frente a
-# 0,86–1,05 y 52–70 % con un factor fijo de 0,85 sin nivel reciente. El factor por pool empeoraba.
-NIVEL_DIAS = 90
-# Nivel adaptativo tras un pico (8-dic-2026). Si la última semana cobró más de PICO_RATIO veces el nivel de
-# 90 días (una semana de mucho movimiento), el de 90 días se queda corto: los picos duran más de lo que
-# pesan en 90 días. Medido fuera de muestra (44 pools, ~3.400–3.800 aperturas semanales dic-2024 → nov-2026,
-# comisiones por unidad de liquidez, real ÷ previsto relativo al sesgo general de cada ventana):
-#   tras un pico, a 7 días: 90 d ×1,59 (corto), 30 d ×1,14, 7 d ×0,45 (se pasa: anualizar la semana);
-#   a 30/60/90 días: 90 d ×1,31/1,14/1,13, media geométrica de 30 y 90 d ×1,12/0,95/0,94 (la más precisa).
-#   Sin pico, 90 d sigue siendo el de menor error, así que no cambia.
-# Regla: plazo ≤ 14 días → nivel de 30 días; 15–90 días → √(nivel 30 × nivel 90); más de 90 → 90 días
-# (no medido). Solo con el nivel por defecto: si se elige otra ventana, se respeta.
-# 12-dic-2026: a plazos de hasta NIVEL_EWMA_PLAZO días esa regla se sustituye por la media móvil exponencial
-# de las comisiones con vida media NIVEL_EWMA_VIDA días. El salto en PICO_RATIO casi duplicaba la previsión de
-# un día para otro cuando un desplome entraba o salía de la última semana (WBTC/WETH 0,3 %, 11→12-dic: 41,8 $
-# → 23,3 $ a 7 días con 5.000 $). Medido (tools/validar_pico_gradual.py: 54 pools, 45.991 aperturas diarias;
-# tools/validar_pico_simulador.py: simulador completo, 12 pools, 1.260 aperturas por plazo, nov-2024 →
-# dic-2026): error de comisiones fuera de muestra a 7 días 0,380 frente a 0,427 (tras un pico 0,367 frente a
-# 0,457) y a 30 días 0,374 frente a 0,420 (0,286 frente a 0,398), mejor los dos años; P10–P90 igual (81/80 %)
-# y real ÷ simulado 1,00/0,99, sin recalibrar AJUSTE_COMISIONES; error del valor final a 30 días +4 %. Salta
-# la mitad de días que la regla del pico. Rampas entre 90 y 30 días según r no mejoraban. A más de 30 días
-# (no medido) sigue la regla del pico; el aviso de pico se mantiene como información.
-PICO_RATIO = 2.0
-NIVEL_EWMA_VIDA = 14
-NIVEL_EWMA_PLAZO = 30
-# 14-dic-2026: antes de la media exponencial, cada día de comisiones se recorta a RECORTE_DIA veces la mediana
-# de los RECORTE_REF_DIAS días anteriores (solo pasado). Un pico de pocos días arrastraba la media semanas:
-# cbBTC/WETH 0,3 % de Base, tras 172.000 $ en 3–5-dic (día normal ~5.000 $), 1,27 veces la media del
-# histórico frente a 0,39 la última semana. Medido (tools/validar_pico_recorte.py: 54 pools, 46.053 aperturas
-# diarias, previsión de 7 días): error fuera de muestra 0,394 frente a 0,404, mejor los dos años; tras un pico
-# (algún día de los 14 anteriores > 5 × mediana) 0,471 frente a 0,500 y real ÷ previsto 1,00 frente a 0,80
-# (se pasaba un 25 %). k = 5–7 iguales; con 2–3 se queda corto tras el pico. Con el simulador completo
-# (tools/validar_pico_simulador.py, 12 pools, 1.260 aperturas por plazo), error de comisiones a 7/30 días:
-# sin recorte 0,365/0,386, 5× 0,380/0,389, 7× 0,374/0,378, 10× 0,371/0,378. Se elige 7×: el mejor en el
-# estudio amplio y a 30 días, y tras un pico se pasa un 7 % (10×: 13 %). Recortar quita de media comisiones
-# que sí vuelven (real ÷ simulado 1,09/1,12 a 7/30 días): RECORTE_AJUSTE lo devuelve solo en este tramo
-# (plazo ≤ NIVEL_EWMA_PLAZO), sin tocar AJUSTE_COMISIONES, que vale para todos los plazos.
-RECORTE_DIA = 7.0
-RECORTE_REF_DIAS = 30
-RECORTE_AJUSTE = 1.08
 # Días de histórico de los escenarios: con 730 la horquilla P10–P90 recoge mejor los años movidos
 # (aperturas del último año: 68–77 % dentro frente a 64–75 % con 365) sin cambiar las comisiones.
 HISTORIA_DIAS = 730
 # Solana solo tiene datos desde que empezó el lector horario de MetaProDB (8-dic-2026): sus pools no se
 # ofrecen ni se puntúan hasta tener este mínimo de días (el semáforo los marca baja por debajo de 180).
 MIN_DIAS_SOLANA = 30
-# Factor común a 30 días y corrección por plazo: comisiones × AJUSTE × (plazo / 30) ^ −EXPONENTE_PLAZO.
-# Con un factor constante (0,88) las comisiones salían bajas a 7 días (real ÷ simulado 1,12–1,16) y
-# altas a 90–180 días (0,64–0,79): el nivel reciente se arrastra todo el plazo. Validado el 22-nov-2026
-# en 17 pools y dos años de aperturas (6.273), ajustando con un año y midiendo en el otro: el exponente
-# sale 0,15 con cualquiera de los dos. El factor común óptimo con los dos años juntos es 0,82, pero el
-# resultado apenas cambia entre 0,82 y 0,86; con 0,85 los dos años quedan en 0,87–1,04 de 7 a 180 días
-# y el año más reciente a 30 días no se queda corto (calibración real de aperturas del último año:
-# 7 d 0,93 · 30 d 1,09 · 90 d 0,96 · 180 d 0,88, frente a 1,12 · 1,05 · 0,79 · 0,64 con 0,88 fijo).
-# Volver a la media del histórico empeoraba (las comisiones no rebotan) y prolongar su tendencia no
-# aportaba. El 23-nov-2026, con la volatilidad reciente (abajo), se recuadraron juntos: 0,97 y 0,05.
-AJUSTE_COMISIONES = 0.97
-EXPONENTE_PLAZO = 0.05
+# El nivel y la escala de comisiones de los escenarios (ventana, media exponencial, recorte de picos, factor
+# común y corrección por plazo) viven en `nivel_comisiones`, con sus validaciones.
 # Volatilidad de los escenarios (23-nov-2026). Los movimientos del histórico se escalan por
 #   (volatilidad de los últimos VOL_DIAS / la del histórico) × (plazo / 7) ^ EXPONENTE_VOL.
 # Con el histórico tal cual, «vs mantener» salía optimista en años movidos y pesimista en los
@@ -153,11 +101,6 @@ def escala_vol(h: "History", dias: float, vol_dias: int | None = VOL_DIAS,
     """Factor por el que se amplían (o encogen) los movimientos del histórico en los escenarios."""
     reciente = h.vol_reciente(vol_dias) if vol_dias else 1.0
     return float(np.clip(reciente, 0.5, 2.0)) * (min(max(dias, 7), 90) / 7) ** exponente   # validado de 7 a 90 d
-
-
-def factor_plazo(dias: float, exponente: float = EXPONENTE_PLAZO) -> float:
-    """Corrección de las comisiones por plazo (1 a 30 días; validada entre 7 y 180)."""
-    return (min(max(dias, 7), 365) / 30) ** -exponente
 
 
 def historia_para(dias: int) -> int:
@@ -212,60 +155,6 @@ class History:
         hrs = self.df["hour"].iloc[:-1].to_numpy()
         r = y[hrs > hrs[-1] - np.timedelta64(dias, "D")] if len(y) else y
         return float(r.max() / r.sum()) if len(r) and r.sum() > 0 else 0.0
-
-    def nivel(self, dias: int | None = NIVEL_DIAS) -> float:
-        """Comisiones por unidad de liquidez de los últimos `dias` frente a la media del histórico."""
-        y = self.q0 + self.q1
-        if not dias or not len(y) or y.mean() <= 0:
-            return 1.0
-        hrs = self.df["hour"].iloc[:-1].to_numpy()
-        recent = y[hrs > hrs[-1] - np.timedelta64(dias, "D")]
-        return float(recent.mean() / y.mean()) if len(recent) else 1.0
-
-    def nivel_ewma(self, vida: float = NIVEL_EWMA_VIDA, recorte: float | None = RECORTE_DIA) -> float:
-        """Media móvil exponencial (vida media `vida` días) de las comisiones por unidad de liquidez, con los
-        días de pico recortados (ver RECORTE_DIA; None = sin recorte), frente a la media del histórico."""
-        y = np.nan_to_num(np.asarray(self.q0 + self.q1, float))
-        if not len(y) or y.mean() <= 0:
-            return 1.0
-        yr = recortar_dias(y, recorte) if recorte else y
-        a = 1 - 0.5 ** (1 / (vida * 24))
-        return float(pd.Series(yr).ewm(alpha=a, adjust=True).mean().iloc[-1] / y.mean())
-
-    def nivel_efectivo(self, dias: int | None = NIVEL_DIAS, plazo: float = 30) -> dict:
-        """Nivel de comisiones que usan los escenarios: el de `dias` o, con el de por defecto, la media
-        exponencial de NIVEL_EWMA_VIDA días hasta NIVEL_EWMA_PLAZO días de plazo y, más allá, el de 90 días
-        o el adaptativo tras un pico (ver PICO_RATIO). {factor, ventana, pico}; `pico` (última semana ÷ 90
-        días, si pasa de PICO_RATIO) es informativo."""
-        n = self.nivel(dias)
-        if dias != NIVEL_DIAS or plazo > 90:
-            return {"factor": n, "ventana": f"{dias or 0} d", "pico": None}
-        n7, n30 = self.nivel(7), self.nivel(30)
-        pico = n7 / n if n > 0 else 0.0
-        if plazo <= NIVEL_EWMA_PLAZO:
-            return {"factor": self.nivel_ewma() * RECORTE_AJUSTE, "ventana": f"media exponencial {NIVEL_EWMA_VIDA} d",
-                    "pico": pico if pico > PICO_RATIO else None}
-        if pico <= PICO_RATIO:
-            return {"factor": n, "ventana": f"{dias} d", "pico": None}
-        if plazo <= 14:
-            return {"factor": n30, "ventana": "30 d (tras un pico)", "pico": pico}
-        return {"factor": math.sqrt(n30 * n), "ventana": "entre 30 y 90 d (tras un pico)", "pico": pico}
-
-
-def recortar_dias(y: np.ndarray, k: float = RECORTE_DIA, dias_ref: int = RECORTE_REF_DIAS) -> np.ndarray:
-    """Comisiones por hora con cada bloque de 24 h (contado desde la última hora) recortado a k veces la
-    mediana de los `dias_ref` bloques anteriores (con al menos 7); las horas del día se escalan en proporción."""
-    n = len(y) // 24
-    if n < 8:
-        return y
-    off = len(y) - n * 24
-    d = y[off:].reshape(n, 24).sum(axis=1)
-    med = pd.Series(d).rolling(dias_ref, min_periods=7).median().shift(1).to_numpy()
-    cap = np.where(np.isfinite(med) & (med > 0), k * med, np.inf)
-    f = np.where(d > cap, cap / np.where(d > 0, d, 1.0), 1.0)
-    out = y.copy()
-    out[off:] = (y[off:].reshape(n, 24) * f[:, None]).ravel()
-    return out
 
 
 def features(pool: dict, df: pd.DataFrame) -> History:
@@ -326,8 +215,7 @@ class Paths:
 
 
 def bootstrap(h: History, horas: int, escenarios: int = 1000, bloque: int = 168,
-              tendencia: str = "neutral", seed: int | None = 7, ajuste: float = AJUSTE_COMISIONES,
-              nivel_dias: int | None = NIVEL_DIAS, exponente: float = EXPONENTE_PLAZO,
+              tendencia: str = "neutral", seed: int | None = 7, politica: NC.Politica = NC.POR_DEFECTO,
               escala: float | None = None) -> Paths:
     """`escala` None = la automática (`escala_vol`); 1 = los movimientos del histórico tal cual."""
     m = len(h.ret_p)
@@ -347,7 +235,7 @@ def bootstrap(h: History, horas: int, escenarios: int = 1000, bloque: int = 168,
     zero = np.zeros((escenarios, 1))
     sp = h.sp_now * np.exp(np.concatenate([zero, np.cumsum(rp, axis=1)], axis=1) / 2)
     u1 = h.usd1_now * np.exp(np.concatenate([zero, np.cumsum(ru, axis=1)], axis=1))
-    k = ajuste * h.nivel_efectivo(nivel_dias, horas / 24)["factor"] * factor_plazo(horas / 24, exponente)
+    k = NC.escala(h, horas / 24, politica).factor
     return Paths(sp, u1, h.q0[idx] * k, h.q1[idx] * k)
 
 
@@ -747,9 +635,9 @@ PLAZO_REAJUSTE_VALIDADO = 30
 
 
 def escenarios_reajuste(h: History, dias: int, escenarios: int = 500, seed: int | None = 11,
-                        ajuste: float = AJUSTE_COMISIONES) -> Paths:
+                        politica: NC.Politica = NC.POR_DEFECTO) -> Paths:
     esc = float(np.clip(h.vol_reciente(VOL_DIAS), 0.5, 2.0))
-    return bootstrap(h, dias * 24, escenarios, BLOQUE_REAJUSTE, seed=seed, ajuste=ajuste, escala=esc)
+    return bootstrap(h, dias * 24, escenarios, BLOQUE_REAJUSTE, seed=seed, politica=politica, escala=esc)
 
 
 def reajustes(h: History, paths: Paths, rango: Rango, capital: float = 5000.0, gas: float | None = None,
@@ -882,12 +770,10 @@ def mejor_rango(curva: list[dict], criterio: str = "media") -> dict:
 
 def optimizar(key: str, chain: str | None, capital: float = 5000, dias: int = 30, historia: int = HISTORIA_DIAS,
               escenarios: int = 1000, bloque: int = 168, tendencia: str = "neutral", gas: float | None = None,
-              h: History | None = None, ajuste: float = AJUSTE_COMISIONES, nivel_dias: int | None = NIVEL_DIAS,
-              exponente: float = EXPONENTE_PLAZO, criterio: str = "media") -> dict:
+              h: History | None = None, politica: NC.Politica = NC.POR_DEFECTO, criterio: str = "media") -> dict:
     h = h or load(key, chain, historia)
     gas = gas_hoy(h.pool["chain"]) if gas is None else gas
-    paths = bootstrap(h, dias * 24, escenarios, bloque, tendencia, ajuste=ajuste, nivel_dias=nivel_dias,
-                      exponente=exponente)
+    paths = bootstrap(h, dias * 24, escenarios, bloque, tendencia, politica=politica)
     curva = barrido(h, paths, capital, gas)
     best = mejor_rango(curva, criterio)
     return {"pool": {k: h.pool[k] for k in ("chain", "version", "label", "pool_id")}, "dias": dias,
@@ -1489,10 +1375,10 @@ def recomendacion(res: dict) -> dict:
 
 
 def comparar_reajustes(h: History, dias: int, rangos: list[Rango], capital: float = 5000, gas: float | None = None,
-                       escenarios: int = 500, ajuste: float = AJUSTE_COMISIONES, abierta: bool = False) -> dict:
+                       escenarios: int = 500, politica: NC.Politica = NC.POR_DEFECTO, abierta: bool = False) -> dict:
     """Para cada rango: dejarlo fijo frente a recentrarlo al salirse (REGLAS), en escenarios propios
     (`escenarios_reajuste`). La mejor regla solo se destaca si gana de media más del 0,5 % del capital."""
-    paths = escenarios_reajuste(h, dias, escenarios, ajuste=ajuste)
+    paths = escenarios_reajuste(h, dias, escenarios, politica=politica)
     items = []
     for rg in rangos:
         tabla = reajustes(h, paths, rg, capital, gas, abierta)
@@ -1712,12 +1598,12 @@ def _paths_estres(h: History, horas: int, k: float) -> tuple[Paths, list[dict]]:
 
 
 def estres(h: History, dias: int, rangos: list[Rango], capital: float = 5000, gas: float | None = None,
-           ajuste: float = AJUSTE_COMISIONES, abierta: bool = False) -> dict:
+           politica: NC.Politica = NC.POR_DEFECTO, abierta: bool = False) -> dict:
     """¿Y si sale mal? Cada rango en unos pocos caminos fijos (CASOS_ESTRES) y en el peor tramo real del
     histórico, con dónde deja de cobrar y cuánto vale la posición en cada borde. No es una previsión:
     son casos para ver la cola con nombre y cifra."""
     horas = dias * 24
-    k = ajuste * h.nivel_efectivo(NIVEL_DIAS, dias)["factor"] * factor_plazo(dias)
+    k = NC.escala(h, dias, politica).factor
     paths, info = _paths_estres(h, horas, k)
     _, _, asset0 = B.pair_of(h.pool)
     out = []
@@ -1752,15 +1638,14 @@ def estres(h: History, dias: int, rangos: list[Rango], capital: float = 5000, ga
 
 def run(key: str, chain: str | None, rangos: list[str], capital: float = 5000, dias: int = 30,
         historia: int = HISTORIA_DIAS, escenarios: int = 1000, bloque: int = 168, tendencia: str = "neutral",
-        gas: float | None = None, h: History | None = None, ajuste: float = AJUSTE_COMISIONES,
-        nivel_dias: int | None = NIVEL_DIAS, exponente: float = EXPONENTE_PLAZO, escala: float | None = None) -> dict:
+        gas: float | None = None, h: History | None = None, politica: NC.Politica = NC.POR_DEFECTO,
+        escala: float | None = None) -> dict:
     h = h or load(key, chain, historia)
     gas = gas_hoy(h.pool["chain"]) if gas is None else gas
-    paths = bootstrap(h, dias * 24, escenarios, bloque, tendencia, ajuste=ajuste, nivel_dias=nivel_dias,
-                      exponente=exponente, escala=escala)
+    paths = bootstrap(h, dias * 24, escenarios, bloque, tendencia, politica=politica, escala=escala)
     rgs = [parse_rango(r, h, paths) for r in rangos]
     out = [resumen(simulate(h, paths, rg, capital, gas)) for rg in rgs]
-    ne = h.nivel_efectivo(nivel_dias, dias)
+    ne = NC.escala(h, dias, politica)
     asset, quote, _ = B.pair_of(h.pool)
     ref = referencia_sin_riesgo(h.pool["chain"])
     if ref:
@@ -1771,9 +1656,7 @@ def run(key: str, chain: str | None, rangos: list[str], capital: float = 5000, d
             "liquidez_activa": h.liquidity_now,
             "historia_desde": str(h.df["hour"].iloc[0]), "horas_historia": len(h.df),
             "capital": capital, "dias": dias, "escenarios": escenarios, "bloque_h": bloque,
-            "tendencia": tendencia, "comision_cambio": h.swap_fee, "ajuste_comisiones": ajuste,
-            "nivel_dias": nivel_dias, "nivel_reciente": ne["factor"], "nivel_ventana": ne["ventana"],
-            "nivel_pico": ne["pico"], "factor_plazo": factor_plazo(dias, exponente),
+            "tendencia": tendencia, "comision_cambio": h.swap_fee, "nivel_dias": politica.dias, **ne.campos(),
             "vol_reciente": h.vol_reciente(VOL_DIAS), "escala_vol": escala_vol(h, dias) if escala is None else escala,
             "gas": gas,
             "aviso": h.pool.get("aviso"), "rangos": out, "abanico": abanico(h, paths),
@@ -1783,10 +1666,10 @@ def run(key: str, chain: str | None, rangos: list[str], capital: float = 5000, d
     res["mejor_ancho"] = mejor_rango(curva, "media") | {"es_el_mas_ancho": mejor_rango(curva, "media") is curva[-1]}
     res["etapa"] = etapa_del_par(h.pool, dias)
     res["timing"] = timing_del_par(h.pool, dias, res["precio"])
-    res["reajuste"] = comparar_reajustes(h, dias, rgs, capital, gas, ajuste=ajuste)
-    res["estres"] = estres(h, dias, rgs, capital, gas, ajuste=ajuste)
+    res["reajuste"] = comparar_reajustes(h, dias, rgs, capital, gas, politica=politica)
+    res["estres"] = estres(h, dias, rgs, capital, gas, politica=politica)
     res["salida"] = comparar_salidas(h, dias, rgs, paths, capital, gas, apy=ref["apy"] if ref else 0.0)
-    ep, ei = _paths_estres(h, dias * 24, ajuste * ne["factor"] * factor_plazo(dias, exponente))
+    ep, ei = _paths_estres(h, dias * 24, ne.factor)
     res["cobertura"] = cobertura(h, dias, rgs, paths, capital, gas, ep, ei)
     try:
         from . import perpetuo
@@ -1814,9 +1697,8 @@ def run(key: str, chain: str | None, rangos: list[str], capital: float = 5000, d
 
 def calibrar(key: str, chain: str | None, dias: int = 30, ancho: float = 0.10, historia: int = HISTORIA_DIAS,
              escenarios: int = 400, bloque: int = 168, paso: int = 7, tendencia: str = "neutral",
-             ajuste: float = AJUSTE_COMISIONES, ultimos: int | None = None, hasta: str | None = None,
-             full: History | None = None, nivel_dias: int | None = NIVEL_DIAS,
-             exponente: float = EXPONENTE_PLAZO) -> dict:
+             politica: NC.Politica = NC.POR_DEFECTO, ultimos: int | None = None, hasta: str | None = None,
+             full: History | None = None) -> dict:
     """Desde muchas fechas pasadas: escenarios con los datos de ANTES de la fecha y comparación con
     lo que pasó de verdad. Si está bien calibrado, el real cae dentro del P10–P90 ~80 % de las veces."""
     full = full or load(key, chain, historia=100_000)
@@ -1836,8 +1718,8 @@ def calibrar(key: str, chain: str | None, dias: int = 30, ancho: float = 0.10, h
             hf = features(pool, fut)
             p = price_now(hp)
             rg = parse_rango(f"{ancho * 100}", hp)
-            sim = simulate(hp, bootstrap(hp, len(fut) - 1, escenarios, bloque, tendencia, seed=None, ajuste=ajuste,
-                                        nivel_dias=nivel_dias, exponente=exponente), rg)
+            sim = simulate(hp, bootstrap(hp, len(fut) - 1, escenarios, bloque, tendencia, seed=None, politica=politica),
+                           rg)
             hf.liquidity_now = hp.liquidity_now                   # lo que se sabía al abrir
             real = simulate(hf, replay(hf), rg)
             fv, rv = sim.final, float(real.final[0])
@@ -1881,9 +1763,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--bloque", type=int, default=168, help="horas consecutivas por bloque")
     ap.add_argument("--tendencia", choices=("neutral", "historica"), default="neutral")
     ap.add_argument("--gas", type=float)
-    ap.add_argument("--ajuste", type=float, default=AJUSTE_COMISIONES, help="factor común sobre las comisiones (1 = sin ajuste)")
-    ap.add_argument("--nivel", type=int, default=NIVEL_DIAS, help="días del nivel reciente de comisiones (0 = sin nivel)")
-    ap.add_argument("--exponente", type=float, default=EXPONENTE_PLAZO,
+    ap.add_argument("--ajuste", type=float, default=NC.AJUSTE_COMISIONES, help="factor común sobre las comisiones (1 = sin ajuste)")
+    ap.add_argument("--nivel", type=int, default=NC.NIVEL_DIAS, help="días del nivel reciente de comisiones (0 = sin nivel)")
+    ap.add_argument("--exponente", type=float, default=NC.EXPONENTE_PLAZO,
                     help="corrección de comisiones por plazo: × (días/30)^-exponente (0 = sin corrección)")
     ap.add_argument("--escala", type=float, help="escala de la volatilidad de los escenarios (por defecto, automática; 1 = el histórico tal cual)")
     ap.add_argument("--calibrar", action="store_true")
@@ -1892,10 +1774,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ultimos", type=int, help="calibración: solo aperturas de los últimos N días")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    politica = NC.Politica(dias=a.nivel or None, ajuste=a.ajuste, exponente=a.exponente)
     try:
         if a.calibrar:
-            c = calibrar(a.pool, a.red, a.dias, a.ancho / 100, a.historia, paso=a.paso, tendencia=a.tendencia, ajuste=a.ajuste,
-                         ultimos=a.ultimos, nivel_dias=a.nivel or None, exponente=a.exponente)
+            c = calibrar(a.pool, a.red, a.dias, a.ancho / 100, a.historia, paso=a.paso, tendencia=a.tendencia, politica=politica,
+                         ultimos=a.ultimos)
             if a.json:
                 print(json.dumps(c, ensure_ascii=False, indent=1))
                 return 0
@@ -1908,7 +1791,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         rangos = [r for r in a.rangos.split(",") if r.strip()]
         res = run(a.pool, a.red, rangos, a.capital, a.dias, a.historia, a.escenarios, a.bloque, a.tendencia, a.gas,
-                  ajuste=a.ajuste, nivel_dias=a.nivel or None, exponente=a.exponente, escala=a.escala)
+                  politica=politica, escala=a.escala)
     except (B.BacktestError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

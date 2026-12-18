@@ -48,6 +48,7 @@ from pathlib import Path
 import numpy as np
 
 from . import backtest as B
+from . import nivel_comisiones as NC
 from . import simulador as S
 from .exclusiones import par_excluido, pool_permitido
 
@@ -122,7 +123,7 @@ def puntuar(p: dict, dias: int = 30, capital: float = 5000, escenarios: int = 50
     sr_final = capital * (1 + sr.get("apy", 0.0)) ** (dias / 365)
     if modo == "fees":
         return base | _puntuar_fees(h, paths, dias, capital, p["chain"], sr_final) | {
-            "par": f"{asset}/{quote}", "fiabilidad": fiab["nivel"], "nivel_comisiones": h.nivel(S.NIVEL_DIAS)}
+            "par": f"{asset}/{quote}", "fiabilidad": fiab["nivel"], "nivel_comisiones": NC.escala(h, dias).nivel}
     best = S.mejor_rango(S.barrido(h, paths, capital, S.gas_hoy(p["chain"])), "media")
     if (not np.isfinite(best["vs_media"]) or best["comisiones"] / capital > MAX_COMISIONES_MES * dias / 30
             or abs(best["vs_media"]) > capital):
@@ -132,7 +133,7 @@ def puntuar(p: dict, dias: int = 30, capital: float = 5000, escenarios: int = 50
                    "comisiones": best["comisiones"], "en_rango": best["en_rango"], "valor_media": best["valor_media"],
                    "valor_p10": best["valor_p10"], "vs_sin_riesgo": best["valor_media"] - sr_final,
                    "fiabilidad": fiab["nivel"],
-                   "nivel_comisiones": h.nivel(S.NIVEL_DIAS)}
+                   "nivel_comisiones": NC.escala(h, dias).nivel}
 
 
 def calcular(dias: int = 30, capital: float = 5000, escenarios: int = 500, todos: list[dict] | None = None,

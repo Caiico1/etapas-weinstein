@@ -124,18 +124,6 @@ def test_rango_por_percentiles_del_precio_final(pool):
         S.parse_rango("P0-P90", h, paths)
 
 
-def test_factor_plazo_corrige_las_comisiones_segun_el_plazo():
-    assert S.factor_plazo(30) == pytest.approx(1.0)
-    assert S.factor_plazo(7) > 1 > S.factor_plazo(90)
-    assert S.factor_plazo(180) == pytest.approx(6 ** -S.EXPONENTE_PLAZO)
-    assert S.factor_plazo(1) == S.factor_plazo(7)                # fuera de lo validado, se limita
-    assert S.factor_plazo(90, 0) == 1.0
-    h = S.features(POOL, _walk(n=24 * 200))
-    con = S.bootstrap(h, 24 * 90, 200, ajuste=1.0, nivel_dias=None, seed=2)
-    sin = S.bootstrap(h, 24 * 90, 200, ajuste=1.0, nivel_dias=None, seed=2, exponente=0)
-    assert con.q0 == pytest.approx(sin.q0 * S.factor_plazo(90))
-
-
 @pytest.mark.parametrize("pool", [POOL, POOL_INV])
 def test_desglose_suma_el_resultado_y_vs_mantener(pool):
     h = S.features(pool, _walk(pool=pool, n=24 * 120))
@@ -412,75 +400,6 @@ def test_side_en_precio_mostrado_para_pool_invertido():
     rg = S.parse_rango(f"{p * 0.5:.2f}-{p * 0.8:.2f}", h)    # rango por debajo del precio actual
     s = S.simulate(h, S.replay(h), rg, gas=0)
     assert int(s.side[0]) == 1                               # el precio acaba POR ENCIMA del rango
-
-
-def test_nivel_reciente_reescala_las_comisiones_de_los_escenarios():
-    df = _walk(n=24 * 360, vol=0.002)
-    recent = df["hour"] > df["hour"].iloc[-1] - pd.Timedelta(days=90)
-    df.loc[recent, ["fee_growth0", "fee_growth1"]] *= 0.5        # las comisiones han caído a la mitad
-    h = S.features(POOL, df)
-    k = h.nivel(90)
-    assert 0.5 < k < 0.7                                         # mitad frente a la media del año
-    assert h.nivel(None) == 1.0
-    con = S.bootstrap(h, 24 * 30, 500, ajuste=1.0, nivel_dias=90, seed=1)
-    sin = S.bootstrap(h, 24 * 30, 500, ajuste=1.0, nivel_dias=None, seed=1)
-    ef = h.nivel_efectivo(90, 30)["factor"]                      # a 30 días, la media exponencial de 14 d
-    assert 0.45 < ef / S.RECORTE_AJUSTE < 0.6
-    assert con.q1 == pytest.approx(sin.q1 * ef)
-    assert np.array_equal(con.sp, sin.sp)                        # el precio no cambia
-
-
-def test_nivel_adaptativo_tras_un_pico_de_comisiones():
-    df = _walk(n=24 * 360, vol=0.002)
-    semana = df["hour"] > df["hour"].iloc[-1] - pd.Timedelta(days=7)
-    df.loc[semana, ["fee_growth0", "fee_growth1"]] *= 5          # una semana cobrando 5 veces lo normal
-    h = S.features(POOL, df)
-    n90, n30, n7 = h.nivel(90), h.nivel(30), h.nivel(7)
-    assert n7 / n90 > S.PICO_RATIO
-    ew = h.nivel_ewma() * S.RECORTE_AJUSTE
-    assert n90 < ew < n7                                         # reacciona al pico sin anualizar la semana
-    corto = h.nivel_efectivo(90, 7)
-    assert corto["factor"] == pytest.approx(ew) and corto["pico"] > S.PICO_RATIO and "exponencial" in corto["ventana"]
-    assert h.nivel_efectivo(90, 30)["factor"] == pytest.approx(ew)                         # hasta 30 días
-    assert h.nivel_efectivo(90, 60)["factor"] == pytest.approx(math.sqrt(n30 * n90))       # más allá, la regla del pico
-    assert h.nivel_efectivo(90, 180) == {"factor": n90, "ventana": "90 d", "pico": None}   # fuera de lo medido
-    assert h.nivel_efectivo(30, 7) == {"factor": n30, "ventana": "30 d", "pico": None}      # ventana elegida: se respeta
-    con = S.bootstrap(h, 24 * 7, 200, ajuste=1.0, seed=1)
-    sin = S.bootstrap(h, 24 * 7, 200, ajuste=1.0, nivel_dias=None, seed=1)
-    assert con.q1 == pytest.approx(sin.q1 * ew)
-
-
-def test_nivel_exponencial_no_salta_cuando_el_pico_sale_de_la_semana():
-    df = _walk(n=24 * 360, vol=0.002)
-    t = df["hour"].iloc[-1]
-    dia = (df["hour"] > t - pd.Timedelta(days=8)) & (df["hour"] <= t - pd.Timedelta(days=7) + pd.Timedelta(hours=-12))
-    df.loc[dia, ["fee_growth0", "fee_growth1"]] *= 30            # medio día de desplome justo al borde de la semana
-    antes = S.features(POOL, df.iloc[:-24]).nivel_efectivo(90, 7)["factor"]
-    despues = S.features(POOL, df).nivel_efectivo(90, 7)["factor"]
-    assert abs(math.log(despues / antes)) < math.log(1.3)        # un día después, menos de un 30 % de cambio
-
-
-def test_nivel_exponencial_recorta_los_dias_de_pico():
-    df = _walk(n=24 * 360, vol=0.002)
-    base = S.features(POOL, df.copy()).nivel_ewma()
-    t = df["hour"].iloc[-1]
-    dias = (df["hour"] > t - pd.Timedelta(days=11)) & (df["hour"] <= t - pd.Timedelta(days=8))
-    df.loc[dias, ["fee_growth0", "fee_growth1"]] *= 30           # tres días cobrando 30 veces lo normal
-    h = S.features(POOL, df)
-    sin, con = h.nivel_ewma(recorte=None), h.nivel_ewma()
-    assert sin > 2 * base                                        # sin recorte, el pico arrastra la media
-    assert con < 1.5 * base                                      # con recorte, cada día cuenta como mucho 7 × mediana
-    y = np.ones(24 * 40)
-    y[-24:] = 100
-    r = S.recortar_dias(y)
-    assert r[-24:].sum() == pytest.approx(S.RECORTE_DIA * 24) and np.array_equal(r[:-24], y[:-24])
-
-
-def test_sin_pico_el_nivel_es_la_media_exponencial():
-    h = S.features(POOL, _walk(n=24 * 360, vol=0.002))
-    assert h.nivel_efectivo(90, 7) == {"factor": pytest.approx(h.nivel_ewma() * S.RECORTE_AJUSTE),
-                                       "ventana": "media exponencial 14 d", "pico": None}
-    assert h.nivel_efectivo(90, 60) == {"factor": h.nivel(90), "ventana": "90 d", "pico": None}
 
 
 # --- reajuste ---------------------------------------------------------------------------------

@@ -443,6 +443,7 @@ python -m etapas.simulador "WETH/USDC 0.05%" --red base --capital 5000 --dias 30
 | Módulo | Qué hace |
 |---|---|
 | `etapas/simulador.py` | Motor (escenarios, simulación, stop, reajuste, estrés, cobertura con Aave, semáforo, Recomendación) |
+| `etapas/nivel_comisiones.py` | Nivel y escala de comisiones de los escenarios (media exponencial, recorte de picos, ajuste común, plazo) y su política |
 | `etapas/plan.py` | «Tu plan»: ancho × stop × corto en el perpetuo, y qué hacer con una posición abierta |
 | `etapas/rendir.py` | «Tus tokens rindiendo»: los mismos tokens en staking (wstETH) o Aave |
 | `etapas/perpetuo.py` | Cobertura con un corto en Bybit (funding de su API pública) |

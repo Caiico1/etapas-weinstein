@@ -33,6 +33,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from . import nivel_comisiones as NC
 from . import simulador as S
 
 # Datos que el simulador no reproduce (fee_growth anómalo en MetaProDB): fuera de la referencia.
@@ -128,14 +129,14 @@ def reference_pools(min_dias: int = min_dias(PRINCIPAL)) -> list[tuple[str, str]
 def _calibrar(args: tuple) -> dict | None:
     key, chain, dias, ajuste = args
     try:
-        return S.calibrar(key, chain, dias, ANCHO, historia(dias), ajuste=ajuste, ultimos=ULTIMOS,
+        return S.calibrar(key, chain, dias, ANCHO, historia(dias), politica=NC.POR_DEFECTO.con(ajuste=ajuste), ultimos=ULTIMOS,
                           paso=BANDAS[dias][4])
     except Exception as e:                                       # noqa: BLE001 (un pool no tumba el resto)
         print(f"{key} {chain} {dias} d: {type(e).__name__}: {e}", file=sys.stderr)
         return None
 
 
-def measure(ajuste: float = S.AJUSTE_COMISIONES, plazos: tuple[int, ...] = PLAZOS,
+def measure(ajuste: float = NC.AJUSTE_COMISIONES, plazos: tuple[int, ...] = PLAZOS,
             pools: dict[int, list[tuple[str, str]]] | None = None, procesos: int = 4) -> list[Verdict]:
     pools = pools or {d: reference_pools(min_dias(d)) for d in plazos}
     jobs = [(k, c, d, ajuste) for d in plazos for k, c in pools[d]]
@@ -182,13 +183,13 @@ def body(vs: list[Verdict], hoy: str) -> str:
         lines += [""]
         if not v.ok_comisiones:
             if v.dias == PRINCIPAL:
-                lines += [f"**Qué hacer:** cambiar `AJUSTE_COMISIONES` en `etapas/simulador.py` de {v.ajuste:.2f} a "
+                lines += [f"**Qué hacer:** cambiar `AJUSTE_COMISIONES` en `etapas/nivel_comisiones.py` de {v.ajuste:.2f} a "
                           f"**{v.ajuste_propuesto:.2f}** (o probarlo antes en la pantalla, campo «Ajuste comisiones») y "
                           "reiniciar `python -m etapas.simulador_web`.", ""]
             else:
                 lines += [f"**Qué hacer:** a {v.dias} días las comisiones simuladas se desvían (real/simulado "
                           f"{v.ratio:.2f}). No toques el ajuste común (lo fija el plazo de {PRINCIPAL} días): revisa "
-                          f"`EXPONENTE_PLAZO` ({S.EXPONENTE_PLAZO:.2f}) en `etapas/simulador.py`, que corrige las comisiones "
+                          f"`EXPONENTE_PLAZO` ({NC.EXPONENTE_PLAZO:.2f}) en `etapas/nivel_comisiones.py`, que corrige las comisiones "
                           "por plazo; si a un plazo largo salen altas, súbelo (y si salen bajas, bájalo), y compruébalo "
                           f"con `--calibrar --dias {v.dias} --exponente …`.", ""]
         if not v.ok_cobertura:
