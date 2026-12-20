@@ -12,3 +12,6 @@ out/*
 # Fuera del proyecto
 Users/
 informes/
+
+# Grafo de Graphify: se regenera con `graphify update .`
+graphify-out/
