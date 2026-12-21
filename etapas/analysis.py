@@ -66,6 +66,7 @@ class TimeframeResult:
     power4_low: float | None = None   # mínimo y máximo desde entonces (mecha incluida)
     power4_high: float | None = None
     power4_date: str = ""             # vela con la que se mide (en el mensual, el mes en curso)
+    power4_dates: dict = field(default_factory=dict)   # día de la vela de cada nivel: up, down, low, high
     provisional: "TimeframeResult | None" = None
     history: pd.DataFrame | None = field(default=None, repr=False)   # para el HTML
     candles: pd.DataFrame | None = field(default=None, repr=False)
@@ -248,6 +249,36 @@ def _power4_month_to_date(results: dict) -> None:
     _set_power4(m, power4.evaluate(m.candles, cur))
 
 
+_MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+
+
+def _level_day(level: float, col: str, *frames) -> str:
+    """Día de la última vela cuya mecha (máximo o mínimo) marca el nivel: «5-dic-2026». Se busca
+    primero en las velas diarias, para dar el día exacto también en el semanal y el mensual."""
+    for df in frames:
+        if df is None or col not in df or not len(df):
+            continue
+        hit = df.index[np.isclose(df[col].to_numpy(dtype=float), level, rtol=1e-9, atol=0)]
+        if len(hit):
+            t = hit[-1]
+            return f"{t.day}-{_MESES[t.month - 1]}-{t.year}"
+    return ""
+
+
+def _power4_level_dates(results: dict) -> None:
+    """Fecha de cada nivel Power4 (disparadores y extremos de la etapa), para ver de un vistazo
+    cuándo dos marcos señalan la misma vela."""
+    d = results.get("1d")
+    days = d.candles if d is not None and d.status == "ok" else None
+    for r in results.values():
+        if r.status != "ok" or r.power4 is None:
+            continue
+        r.power4_dates = {k: day for k, col, lvl in (
+            ("up", "high", r.power4_up), ("down", "low", r.power4_down),
+            ("low", "low", r.power4_low), ("high", "high", r.power4_high))
+            if lvl is not None and (day := _level_day(lvl, col, days, r.candles))}
+
+
 def analyze_symbol(symbol: str, provisional: bool = True,
                    fetch: Callable | None = None) -> AssetResult:
     """Analiza un activo: 'BTC' (cripto, vía exchanges), 'accion:NVDA' (bolsa, vía Yahoo) o
@@ -271,6 +302,7 @@ def analyze_symbol(symbol: str, provisional: bool = True,
             continue
         results[key] = analyze_candles(candles, cfg, provisional)
     _power4_month_to_date(results)
+    _power4_level_dates(results)
     error = errors[0] if len(errors) == len(ORDER) else ""
     asset = AssetResult(ticker, results, error, kind)
     asset.power4_lights = power4.lights({k: (r.power4, r.power4_valid) for k, r in results.items()

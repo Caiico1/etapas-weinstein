@@ -184,3 +184,18 @@ def test_open_position_hint_uses_the_two_steps():
     assert "si sale del rango, no reajustes" in rutina.today_hint(rep, outside=False)
     o.excluded = ""
     assert "Hoy /pool: abrir (ciclo semanal, Uniswap v3 · x): reajusta" in rutina.today_hint(rep, outside=True)
+
+
+def test_power4_level_dates_use_daily_candle():
+    """Cada nivel lleva el día de la vela que lo marca, buscado antes en las velas diarias."""
+    import pandas as pd
+    from etapas.analysis import _level_day
+    days = pd.DataFrame({"high": [10.0, 12.5, 11.0], "low": [9.0, 8.25, 9.5]},
+                        index=pd.to_datetime(["2026-12-04", "2026-12-05", "2026-12-06"]))
+    week = pd.DataFrame({"high": [12.5], "low": [8.25]}, index=pd.to_datetime(["2026-11-30"]))
+    assert _level_day(8.25, "low", days, week) == "5-dic-2026"
+    assert _level_day(99.0, "high", None, week) == ""
+    a = _pair()
+    r = a.timeframes["1w"]
+    if r.power4_up is not None:
+        assert r.power4_dates.get("up")

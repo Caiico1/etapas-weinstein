@@ -238,19 +238,27 @@ def _lab_style(x: float) -> str:
 
 
 def _p4_ends(r: TimeframeResult) -> tuple[float | None, float | None, str, str]:
-    """(soporte, resistencia, qué es cada uno) del rango de la etapa Power4. En la 1 y la 3 los dos
-    bordes son disparadores; en la 4 (y la 2) solo hay uno, y el otro borde es el extremo de la etapa."""
+    """(soporte, resistencia, qué es cada uno) del rango de la etapa Power4, con el día de la vela que
+    marca cada borde. En la 1 y la 3 los dos bordes son disparadores; en la 4 (y la 2) solo hay uno, y
+    el otro borde es el extremo de la etapa."""
+    sup, res, sup_txt, res_txt, ks, kr = _p4_ends_raw(r)
+    dates = getattr(r, "power4_dates", None) or {}
+    when = lambda k, t: f"{dates[k]} · {t}" if dates.get(k) else t
+    return sup, res, when(ks, sup_txt), when(kr, res_txt)
+
+
+def _p4_ends_raw(r):
     st, up, dn, lo, hi = r.power4, r.power4_up, r.power4_down, r.power4_low, r.power4_high
     since = f"de la E{st} (desde {r.power4_since})"
     if st == 1:
-        return dn, up, "mínimo de la E4 previa: cierre debajo cancela → E4", "último máximo relevante: cierre encima → E2"
+        return dn, up, "mínimo de la E4 previa: cierre debajo cancela → E4", "último máximo relevante: cierre encima → E2", "down", "up"
     if st == 3:
-        return dn, up, "último mínimo relevante: cierre debajo → E4", "máximo de la E2 previa: cierre encima cancela → E2"
+        return dn, up, "último mínimo relevante: cierre debajo → E4", "máximo de la E2 previa: cierre encima cancela → E2", "down", "up"
     if st == 4:
-        return lo, up, f"mínimo {since}, referencia", "último máximo relevante: cierre encima → E1"
+        return lo, up, f"mínimo {since}, referencia", "último máximo relevante: cierre encima → E1", "low", "up"
     if st == 2:
-        return dn, hi, "último mínimo relevante: cierre debajo → E3", f"máximo {since}, referencia"
-    return lo, hi, "mínimo del tramo", "máximo del tramo"
+        return dn, hi, "último mínimo relevante: cierre debajo → E3", f"máximo {since}, referencia", "down", "high"
+    return lo, hi, "mínimo del tramo", "máximo del tramo", "low", "high"
 
 
 def range_bar(r: TimeframeResult, price: float | None) -> str:
@@ -267,9 +275,9 @@ def range_bar(r: TimeframeResult, price: float | None) -> str:
         return ""
     color = STAGE_COLORS.get(st, "#6b7280")
     mid = (sup + res) / 2
-    triggers = [(lvl, power4.DEST[k][st], k == "up") for k, lvl in (("up", r.power4_up), ("down", r.power4_down))
+    triggers = [(lvl, power4.DEST[k][st], k == "up", r.power4_dates.get(k, "")) for k, lvl in (("up", r.power4_up), ("down", r.power4_down))
                 if lvl is not None and st in power4.DEST[k]]
-    pts = [sup, res, price] + [lv for lv, _, _ in triggers] + [x for x in (r.typ_low, r.typ_high) if x is not None]
+    pts = [sup, res, price] + [lv for lv, _, _, _ in triggers] + [x for x in (r.typ_low, r.typ_high) if x is not None]
     lo, hi = min(pts), max(pts)
     pad = (hi - lo) * 0.04 or hi * 0.01
     lo, hi = lo - pad, hi + pad
@@ -279,11 +287,11 @@ def range_bar(r: TimeframeResult, price: float | None) -> str:
         parts.append(f'<div class="bar-typ" style="left:{a:.1f}%;width:{b - a:.1f}%" '
                      f'title="Rango típico {html.escape(r.est_period)}: {fmt(r.typ_low)} – {fmt(r.typ_high)}"></div>')
     parts.append(f'<div class="bar-mid" style="left:{_pos(mid, lo, hi):.1f}%"></div>')
-    for lvl, dest, up in triggers:
+    for lvl, dest, up, day in triggers:
         tcol = "#16a34a" if up else "#dc2626"
         x = _pos(lvl, lo, hi)
         parts.append(f'<div class="bar-tick" style="left:{x:.1f}%;border-color:{tcol}" '
-                     f'title="Un cierre {"encima" if up else "debajo"} lleva a E{dest}: {fmt(lvl)}"></div>'
+                     f'title="Un cierre {"encima" if up else "debajo"} lleva a E{dest}: {fmt(lvl)}{f" (vela del {day})" if day else ""}"></div>'
                      f'<div class="bar-lab bot" style="{_lab_style(x)};color:{tcol}">→ E{dest} {fmt(lvl)}</div>')
     x = _pos(price, lo, hi)
     parts.append(f'<div class="bar-dot" style="left:{x:.1f}%;background:{color}" '
@@ -315,7 +323,8 @@ def range_bars_html(asset: AssetResult) -> str:
             '<p class="note">Rangos de Power4 (como los semáforos): la etapa, desde cuándo y su rango. En la '
             'E1 y la E3 los dos bordes son disparadores; en la E4 la resistencia es el disparador a E1 (último '
             'máximo relevante) y el soporte, el mínimo de la etapa (referencia); en la E2, al revés. Líneas '
-            'discontinuas: el cierre que cambia la etapa (verde hacia arriba, rojo hacia abajo). En el mensual '
+            'discontinuas: el cierre que cambia la etapa (verde hacia arriba, rojo hacia abajo). Bajo cada borde, el '
+            'día de la vela que lo marca: si dos marcos dan la misma fecha, es el mismo mínimo o máximo. En el mensual '
             'la vela es el mes en curso hasta el último cierre diario. Sombreado azul: rango típico de la vela '
             'en curso. El punto es el precio actual, del color de la etapa. Al lado, la etapa Weinstein para '
             'comparar.</p>')
