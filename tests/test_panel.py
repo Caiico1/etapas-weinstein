@@ -63,31 +63,34 @@ def test_matrix_marks_changes_and_links_pairs():
 
 
 def test_range_bar_places_price_and_levels():
+    from etapas import rangos
     cfg = TIMEFRAMES["1d"]
     df, _ = cycle_for(cfg, seed=1)
     r = analyze_candles(Candles(df, None, "sintético"), cfg)
-    from etapas.report_panel import _p4_ends
-    sup, res, _, _ = _p4_ends(r)
-    assert r.power4 is not None and sup < res
-    html = range_bar(r, res * 1.5)
+    rg = rangos.por_marco(df)["1d"]
+    sup, res = rg["soporte"], rg["resistencia"]
+    html = range_bar(r, res * 1.5, rg)
     assert "por encima de la resistencia" in html and "Soporte" in html and "Resistencia" in html
-    assert f"E{r.power4} " in html and "Weinstein:" in html
-    inside = range_bar(r, (sup + res) / 2)
+    assert "Weinstein:" in html and rg["motivo_soporte"] in html
+    inside = range_bar(r, (sup + res) / 2, rg)
     assert "al 50 % del rango" in inside.replace("50%", "50 %")
-    # los disparadores de Power4 se dibujan siempre, aunque caigan lejos del precio
-    for lvl in (r.power4_up, r.power4_down):
-        if lvl is not None:
-            assert "→ E" in html
+    assert range_bar(r, res, None) == ""
 
 
-def test_range_bar_power4_ends_by_stage():
-    from types import SimpleNamespace as NS
-    from etapas.report_panel import _p4_ends
-    base = dict(power4_up=100.0, power4_down=50.0, power4_low=40.0, power4_high=120.0, power4_since="2026-01-01")
-    assert _p4_ends(NS(power4=1, **base))[:2] == (50.0, 100.0)
-    assert _p4_ends(NS(power4=3, **base))[:2] == (50.0, 100.0)
-    assert _p4_ends(NS(power4=4, **base))[:2] == (40.0, 100.0)     # soporte = mínimo de la E4
-    assert _p4_ends(NS(power4=2, **base))[:2] == (50.0, 120.0)     # resistencia = máximo de la E2
+def test_metapro_ranges_match_btc_capture_20_dec():
+    """Captura de Metapro del 21-dic-2026 (vela diaria del 20-dic): las nueve cifras al céntimo."""
+    import pandas as pd
+    from pathlib import Path
+    from etapas import rangos
+    f = Path(__file__).parent / "datos" / "btc_1d_hasta_2026-12-20.csv"
+    d = pd.read_csv(f, index_col=0, parse_dates=True)
+    out = rangos.por_marco(d)
+    want = {"1d": (42727.53, 45736.33, 48745.12), "1w": (40832.87, 48746.65, 56660.42),
+            "1M": (36156.32, 52910.39, 69664.46)}
+    for k, (s, m, r) in want.items():
+        got = out[k]
+        assert (round(got["soporte"], 2), round(got["medio"], 2), round(got["resistencia"], 2)) == (s, m, r), k
+    assert out["1d"]["vol"] == 0.1 and rangos.etiqueta_vol(0.1) == "baja"
 
 
 def test_pool_verdict_card_shows_profiles_and_command():

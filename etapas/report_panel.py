@@ -3,7 +3,7 @@ informe. Solo presentación: todos los datos salen del análisis (etapas, rangos
 import html
 
 from .analysis import AssetResult, TimeframeResult
-from . import power4
+from . import power4, rangos
 from .classifier import STAGE_NAMES
 from .config import ORDER, TIMEFRAMES
 from .liquidez import LiquidityResult
@@ -237,97 +237,89 @@ def _lab_style(x: float) -> str:
     return f"left:{x:.1f}%;transform:translateX({shift})"
 
 
-def _p4_ends(r: TimeframeResult) -> tuple[float | None, float | None, str, str]:
-    """(soporte, resistencia, qué es cada uno) del rango de la etapa Power4, con el día de la vela que
-    marca cada borde. En la 1 y la 3 los dos bordes son disparadores; en la 4 (y la 2) solo hay uno, y
-    el otro borde es el extremo de la etapa."""
-    sup, res, sup_txt, res_txt, ks, kr = _p4_ends_raw(r)
-    dates = getattr(r, "power4_dates", None) or {}
-    when = lambda k, t: f"{dates[k]} · {t}" if dates.get(k) else t
-    return sup, res, when(ks, sup_txt), when(kr, res_txt)
+def _p4_triggers(r: TimeframeResult) -> list[tuple[float, int, bool, str]]:
+    """Disparadores Power4 del marco: (nivel, etapa destino, hacia arriba, día de su vela)."""
+    if r.power4 is None:
+        return []
+    return [(lvl, power4.DEST[k][r.power4], k == "up", r.power4_dates.get(k, ""))
+            for k, lvl in (("up", r.power4_up), ("down", r.power4_down))
+            if lvl is not None and r.power4 in power4.DEST[k]]
 
 
-def _p4_ends_raw(r):
-    st, up, dn, lo, hi = r.power4, r.power4_up, r.power4_down, r.power4_low, r.power4_high
-    since = f"de la E{st} (desde {r.power4_since})"
-    if st == 1:
-        return dn, up, "mínimo de la E4 previa: cierre debajo cancela → E4", "último máximo relevante: cierre encima → E2", "down", "up"
-    if st == 3:
-        return dn, up, "último mínimo relevante: cierre debajo → E4", "máximo de la E2 previa: cierre encima cancela → E2", "down", "up"
-    if st == 4:
-        return lo, up, f"mínimo {since}, referencia", "último máximo relevante: cierre encima → E1", "low", "up"
-    if st == 2:
-        return dn, hi, "último mínimo relevante: cierre debajo → E3", f"máximo {since}, referencia", "down", "high"
-    return lo, hi, "mínimo del tramo", "máximo del tramo", "low", "high"
-
-
-def range_bar(r: TimeframeResult, price: float | None) -> str:
-    """Barra del rango Power4 de un marco: soporte y resistencia de la etapa, disparadores de cambio
-    (líneas discontinuas), rango típico de la vela en curso (sombreado) y el precio actual."""
+def range_bar(r: TimeframeResult, price: float | None, rg: dict | None = None) -> str:
+    """Barra soporte–medio–resistencia de un marco con el rango de Metapro (`rangos.py`, calculado
+    con las velas diarias cerradas), la etapa Power4 y sus disparadores, y el precio actual."""
     if r.status != "ok":
         return (f'<div class="bar-card"><div class="bar-head"><h3>{html.escape(r.label)}</h3></div>'
                 f'<p class="muted">{html.escape(r.message or "sin datos")}</p></div>')
-    if r.power4 is None or price is None:
+    if rg is None or price is None:
         return ""
+    sup, mid, res = rg["soporte"], rg["medio"], rg["resistencia"]
     st = r.power4
-    sup, res, sup_txt, res_txt = _p4_ends(r)
-    if sup is None or res is None or res <= sup:
-        return ""
     color = STAGE_COLORS.get(st, "#6b7280")
-    mid = (sup + res) / 2
-    triggers = [(lvl, power4.DEST[k][st], k == "up", r.power4_dates.get(k, "")) for k, lvl in (("up", r.power4_up), ("down", r.power4_down))
-                if lvl is not None and st in power4.DEST[k]]
-    pts = [sup, res, price] + [lv for lv, _, _, _ in triggers] + [x for x in (r.typ_low, r.typ_high) if x is not None]
-    lo, hi = min(pts), max(pts)
+    triggers = _p4_triggers(r)
+    lo, hi = min(sup, price), max(res, price)
     pad = (hi - lo) * 0.04 or hi * 0.01
     lo, hi = lo - pad, hi + pad
-    parts = []
-    if r.typ_low is not None and r.typ_high is not None:
-        a, b = _pos(r.typ_low, lo, hi), _pos(r.typ_high, lo, hi)
-        parts.append(f'<div class="bar-typ" style="left:{a:.1f}%;width:{b - a:.1f}%" '
-                     f'title="Rango típico {html.escape(r.est_period)}: {fmt(r.typ_low)} – {fmt(r.typ_high)}"></div>')
-    parts.append(f'<div class="bar-mid" style="left:{_pos(mid, lo, hi):.1f}%"></div>')
+    parts = [f'<div class="bar-mid" style="left:{_pos(mid, lo, hi):.1f}%"></div>']
     for lvl, dest, up, day in triggers:
+        if not lo < lvl < hi:
+            continue                      # fuera del rango: va en el texto de la cabecera
         tcol = "#16a34a" if up else "#dc2626"
         x = _pos(lvl, lo, hi)
         parts.append(f'<div class="bar-tick" style="left:{x:.1f}%;border-color:{tcol}" '
-                     f'title="Un cierre {"encima" if up else "debajo"} lleva a E{dest}: {fmt(lvl)}{f" (vela del {day})" if day else ""}"></div>'
+                     f'title="Power4: un cierre {"encima" if up else "debajo"} lleva a E{dest}'
+                     f'{f" (vela del {day})" if day else ""}"></div>'
                      f'<div class="bar-lab bot" style="{_lab_style(x)};color:{tcol}">→ E{dest} {fmt(lvl)}</div>')
     x = _pos(price, lo, hi)
     parts.append(f'<div class="bar-dot" style="left:{x:.1f}%;background:{color}" '
                  f'title="Precio actual {fmt(price)}"></div>'
                  f'<div class="bar-lab top" style="{_lab_style(x)}"><b>{fmt(price)}</b></div>')
-    where = (price - sup) / (res - sup)
+    where = (price - sup) / (res - sup) if res > sup else 0.5
     place = ("por encima de la resistencia" if where > 1 else "por debajo del soporte" if where < 0
              else f"al {where:.0%} del rango")
-    weak = power4.weak_detail(st, r.power4_valid, r.power4_fails)
-    weak = f' <span class="muted" title="{html.escape(weak)}">(sin validar)</span>' if weak else ""
-    wein = f"Weinstein: {stage_label(r)}"
+    if st is None:
+        stage = '<span class="muted">sin etapa Power4</span>'
+    else:
+        weak = power4.weak_detail(st, r.power4_valid, r.power4_fails)
+        weak = f' <span class="muted" title="{html.escape(weak)}">(sin validar)</span>' if weak else ""
+        stage = (f'<span style="color:{color}">E{st} {html.escape(power4.stage_name(st, r.power4_valid))}'
+                 f'</span>{weak}')
+    trig = " · ".join(f"→ E{dest} con un cierre {'sobre' if up else 'bajo'} {fmt(lvl)}"
+                      + (f" ({day})" if day else "") for lvl, dest, up, day in triggers)
+    vela = rg["vela"]
+    vela = f"{vela.day}-{_MESES[vela.month - 1]}"
     sub = lambda t: f'<small class="muted" style="display:block;font-size:11px">{html.escape(t)}</small>'
-    return (f'<div class="bar-card"><div class="bar-head"><h3>{html.escape(r.label)} · '
-            f'<span style="color:{color}">E{st} {html.escape(power4.stage_name(st, r.power4_valid))}</span>{weak}</h3>'
-            f'<span class="muted">precio {place} · en E{st} desde {html.escape(r.power4_since)} · '
-            f'vela {html.escape(r.power4_date)} · {html.escape(wein)}</span></div>'
-            f'<div class="bar-track">{"".join(parts)}</div>'
-            f'<div class="bar-ends"><div><span>Soporte</span><b style="color:#dc2626">{fmt(sup)}</b>{sub(sup_txt)}</div>'
+    return (f'<div class="bar-card"><div class="bar-head"><h3>{html.escape(r.label)} · {stage}</h3>'
+            f'<span class="muted">precio {place} · cierre diario del {vela} · vol {rangos.etiqueta_vol(rg["vol"])} '
+            f'({rg["vol"]:.0%}) · Weinstein: {html.escape(stage_label(r))}</span></div>'
+            + (f'<p class="muted" style="margin:2px 0 6px;font-size:12px">Power4: {html.escape(trig)}</p>' if trig else "")
+            + f'<div class="bar-track">{"".join(parts)}</div>'
+            f'<div class="bar-ends"><div><span>Soporte</span><b style="color:#dc2626">{fmt(sup)}</b>'
+            f'{sub(rg["motivo_soporte"])}</div>'
             f'<div><span>Punto medio</span><b style="color:#a16207">{fmt(mid)}</b></div>'
-            f'<div><span>Resistencia</span><b style="color:#16a34a">{fmt(res)}</b>{sub(res_txt)}</div></div></div>')
+            f'<div><span>Resistencia</span><b style="color:#16a34a">{fmt(res)}</b>'
+            f'{sub(rg["motivo_resistencia"])}</div></div></div>')
+
+
+_MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 
 
 def range_bars_html(asset: AssetResult) -> str:
-    bars = "".join(range_bar(asset.timeframes[k], asset.last_price) for k in ORDER)
+    d = asset.timeframes.get("1d")
+    rgs = rangos.por_marco(d.candles) if d is not None and d.status == "ok" else {}
+    bars = "".join(range_bar(asset.timeframes[k], asset.last_price, rgs.get(k)) for k in ORDER)
     if not bars:
         return ""
     return ('<h2>Rangos por marco</h2>'
             f'<div class="bars">{bars}</div>'
-            '<p class="note">Rangos de Power4 (como los semáforos): la etapa, desde cuándo y su rango. En la '
-            'E1 y la E3 los dos bordes son disparadores; en la E4 la resistencia es el disparador a E1 (último '
-            'máximo relevante) y el soporte, el mínimo de la etapa (referencia); en la E2, al revés. Líneas '
-            'discontinuas: el cierre que cambia la etapa (verde hacia arriba, rojo hacia abajo). Bajo cada borde, el '
-            'día de la vela que lo marca: si dos marcos dan la misma fecha, es el mismo mínimo o máximo. En el mensual '
-            'la vela es el mes en curso hasta el último cierre diario. Sombreado azul: rango típico de la vela '
-            'en curso. El punto es el precio actual, del color de la etapa. Al lado, la etapa Weinstein para '
-            'comparar.</p>')
+            '<p class="note">Rangos de Metapro (fórmula deducida de sus capturas en el repositorio power4, '
+            'GUIA_RANGOS.md), con las velas diarias cerradas: distancia normal según el ATR de 14 días y la '
+            'volatilidad publicada (×1 diario, ×3 semanal, ×20/3 mensual), ampliada al mínimo o máximo '
+            'reciente que quede más lejos (bajo cada borde, de dónde sale) y con tope de ±8, ±22 y ±50 % del '
+            'cierre. Cabecera: la etapa Power4 y el cierre que la cambiaría (línea discontinua si cae dentro '
+            'de la barra; verde hacia arriba, rojo hacia abajo). El punto es el precio actual, del color de la '
+            'etapa. Al lado, la etapa Weinstein para comparar.</p>')
 
 
 # ---------------------------------------------------------------- veredicto de pool
