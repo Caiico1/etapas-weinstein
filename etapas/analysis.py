@@ -62,6 +62,10 @@ class TimeframeResult:
     power4_up: float | None = None    # niveles de cambio de Power4 y cierre con el que se miden
     power4_down: float | None = None
     power4_close: float | None = None
+    power4_since: str = ""            # vela en que empezó la etapa Power4
+    power4_low: float | None = None   # mínimo y máximo desde entonces (mecha incluida)
+    power4_high: float | None = None
+    power4_date: str = ""             # vela con la que se mide (en el mensual, el mes en curso)
     provisional: "TimeframeResult | None" = None
     history: pd.DataFrame | None = field(default=None, repr=False)   # para el HTML
     candles: pd.DataFrame | None = field(default=None, repr=False)
@@ -223,6 +227,9 @@ def _set_power4(res: "TimeframeResult", ev: dict | None) -> None:
         (None, "", None, []) if ev is None else (ev["stage"], ev["reason"], ev["valid"], ev.get("fails", [])))
     res.power4_up, res.power4_down, res.power4_close = (
         (None, None, None) if ev is None else (ev.get("up"), ev.get("down"), ev.get("close")))
+    res.power4_since, res.power4_low, res.power4_high, res.power4_date = (
+        ("", None, None, "") if ev is None else
+        (ev.get("since", ""), ev.get("low"), ev.get("high"), ev.get("date", "")))
 
 
 def _power4_month_to_date(results: dict) -> None:

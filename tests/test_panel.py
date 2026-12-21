@@ -66,10 +66,28 @@ def test_range_bar_places_price_and_levels():
     cfg = TIMEFRAMES["1d"]
     df, _ = cycle_for(cfg, seed=1)
     r = analyze_candles(Candles(df, None, "sintético"), cfg)
-    html = range_bar(r, r.range_top * 1.5)
+    from etapas.report_panel import _p4_ends
+    sup, res, _, _ = _p4_ends(r)
+    assert r.power4 is not None and sup < res
+    html = range_bar(r, res * 1.5)
     assert "por encima de la resistencia" in html and "Soporte" in html and "Resistencia" in html
-    inside = range_bar(r, (r.range_top + r.range_bottom) / 2)
+    assert f"E{r.power4} " in html and "Weinstein:" in html
+    inside = range_bar(r, (sup + res) / 2)
     assert "al 50 % del rango" in inside.replace("50%", "50 %")
+    # los disparadores de Power4 se dibujan siempre, aunque caigan lejos del precio
+    for lvl in (r.power4_up, r.power4_down):
+        if lvl is not None:
+            assert "→ E" in html
+
+
+def test_range_bar_power4_ends_by_stage():
+    from types import SimpleNamespace as NS
+    from etapas.report_panel import _p4_ends
+    base = dict(power4_up=100.0, power4_down=50.0, power4_low=40.0, power4_high=120.0, power4_since="2026-01-01")
+    assert _p4_ends(NS(power4=1, **base))[:2] == (50.0, 100.0)
+    assert _p4_ends(NS(power4=3, **base))[:2] == (50.0, 100.0)
+    assert _p4_ends(NS(power4=4, **base))[:2] == (40.0, 100.0)     # soporte = mínimo de la E4
+    assert _p4_ends(NS(power4=2, **base))[:2] == (50.0, 120.0)     # resistencia = máximo de la E2
 
 
 def test_pool_verdict_card_shows_profiles_and_command():

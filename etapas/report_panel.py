@@ -237,19 +237,39 @@ def _lab_style(x: float) -> str:
     return f"left:{x:.1f}%;transform:translateX({shift})"
 
 
+def _p4_ends(r: TimeframeResult) -> tuple[float | None, float | None, str, str]:
+    """(soporte, resistencia, qué es cada uno) del rango de la etapa Power4. En la 1 y la 3 los dos
+    bordes son disparadores; en la 4 (y la 2) solo hay uno, y el otro borde es el extremo de la etapa."""
+    st, up, dn, lo, hi = r.power4, r.power4_up, r.power4_down, r.power4_low, r.power4_high
+    since = f"de la E{st} (desde {r.power4_since})"
+    if st == 1:
+        return dn, up, "mínimo de la E4 previa: cierre debajo cancela → E4", "último máximo relevante: cierre encima → E2"
+    if st == 3:
+        return dn, up, "último mínimo relevante: cierre debajo → E4", "máximo de la E2 previa: cierre encima cancela → E2"
+    if st == 4:
+        return lo, up, f"mínimo {since}, referencia", "último máximo relevante: cierre encima → E1"
+    if st == 2:
+        return dn, hi, "último mínimo relevante: cierre debajo → E3", f"máximo {since}, referencia"
+    return lo, hi, "mínimo del tramo", "máximo del tramo"
+
+
 def range_bar(r: TimeframeResult, price: float | None) -> str:
-    """Barra soporte–resistencia de un marco: rango de las últimas velas, rango típico de la vela
-    en curso (sombreado), niveles que confirman e invalidan y el precio actual."""
+    """Barra del rango Power4 de un marco: soporte y resistencia de la etapa, disparadores de cambio
+    (líneas discontinuas), rango típico de la vela en curso (sombreado) y el precio actual."""
     if r.status != "ok":
         return (f'<div class="bar-card"><div class="bar-head"><h3>{html.escape(r.label)}</h3></div>'
                 f'<p class="muted">{html.escape(r.message or "sin datos")}</p></div>')
-    sup, res = r.range_bottom, r.range_top
-    if sup is None or res is None or res <= sup:
-        sup, res = r.est_low, r.est_high
-    if sup is None or res is None or price is None:
+    if r.power4 is None or price is None:
         return ""
+    st = r.power4
+    sup, res, sup_txt, res_txt = _p4_ends(r)
+    if sup is None or res is None or res <= sup:
+        return ""
+    color = STAGE_COLORS.get(st, "#6b7280")
     mid = (sup + res) / 2
-    pts = [sup, res, price] + [x for x in (r.typ_low, r.typ_high) if x is not None]
+    triggers = [(lvl, power4.DEST[k][st], k == "up") for k, lvl in (("up", r.power4_up), ("down", r.power4_down))
+                if lvl is not None and st in power4.DEST[k]]
+    pts = [sup, res, price] + [lv for lv, _, _ in triggers] + [x for x in (r.typ_low, r.typ_high) if x is not None]
     lo, hi = min(pts), max(pts)
     pad = (hi - lo) * 0.04 or hi * 0.01
     lo, hi = lo - pad, hi + pad
@@ -259,26 +279,31 @@ def range_bar(r: TimeframeResult, price: float | None) -> str:
         parts.append(f'<div class="bar-typ" style="left:{a:.1f}%;width:{b - a:.1f}%" '
                      f'title="Rango típico {html.escape(r.est_period)}: {fmt(r.typ_low)} – {fmt(r.typ_high)}"></div>')
     parts.append(f'<div class="bar-mid" style="left:{_pos(mid, lo, hi):.1f}%"></div>')
-    for lvl, color, name in ((r.confirm_level, "#16a34a", "confirma"), (r.invalid_level, "#dc2626", "invalida")):
-        if lvl is not None and lo < lvl < hi:
-            x = _pos(lvl, lo, hi)
-            parts.append(f'<div class="bar-tick" style="left:{x:.1f}%;border-color:{color}" '
-                         f'title="Nivel que {name}: {fmt(lvl)}"></div>'
-                         f'<div class="bar-lab bot" style="{_lab_style(x)};color:{color}">{name} {fmt(lvl)}</div>')
+    for lvl, dest, up in triggers:
+        tcol = "#16a34a" if up else "#dc2626"
+        x = _pos(lvl, lo, hi)
+        parts.append(f'<div class="bar-tick" style="left:{x:.1f}%;border-color:{tcol}" '
+                     f'title="Un cierre {"encima" if up else "debajo"} lleva a E{dest}: {fmt(lvl)}"></div>'
+                     f'<div class="bar-lab bot" style="{_lab_style(x)};color:{tcol}">→ E{dest} {fmt(lvl)}</div>')
     x = _pos(price, lo, hi)
-    parts.append(f'<div class="bar-dot" style="left:{x:.1f}%;background:{STAGE_COLORS[r.stage]}" '
+    parts.append(f'<div class="bar-dot" style="left:{x:.1f}%;background:{color}" '
                  f'title="Precio actual {fmt(price)}"></div>'
                  f'<div class="bar-lab top" style="{_lab_style(x)}"><b>{fmt(price)}</b></div>')
     where = (price - sup) / (res - sup)
     place = ("por encima de la resistencia" if where > 1 else "por debajo del soporte" if where < 0
              else f"al {where:.0%} del rango")
+    weak = power4.weak_detail(st, r.power4_valid, r.power4_fails)
+    weak = f' <span class="muted" title="{html.escape(weak)}">(sin validar)</span>' if weak else ""
+    wein = f"Weinstein: {stage_label(r)}"
+    sub = lambda t: f'<small class="muted" style="display:block;font-size:11px">{html.escape(t)}</small>'
     return (f'<div class="bar-card"><div class="bar-head"><h3>{html.escape(r.label)} · '
-            f'<span style="color:{STAGE_COLORS[r.stage]}">{html.escape(stage_label(r))}</span></h3>'
-            f'<span class="muted">precio {place} · cierre de referencia {html.escape(r.candle_time)}</span></div>'
+            f'<span style="color:{color}">E{st} {html.escape(power4.stage_name(st, r.power4_valid))}</span>{weak}</h3>'
+            f'<span class="muted">precio {place} · en E{st} desde {html.escape(r.power4_since)} · '
+            f'vela {html.escape(r.power4_date)} · {html.escape(wein)}</span></div>'
             f'<div class="bar-track">{"".join(parts)}</div>'
-            f'<div class="bar-ends"><div><span>Soporte</span><b style="color:#dc2626">{fmt(sup)}</b></div>'
+            f'<div class="bar-ends"><div><span>Soporte</span><b style="color:#dc2626">{fmt(sup)}</b>{sub(sup_txt)}</div>'
             f'<div><span>Punto medio</span><b style="color:#a16207">{fmt(mid)}</b></div>'
-            f'<div><span>Resistencia</span><b style="color:#16a34a">{fmt(res)}</b></div></div></div>')
+            f'<div><span>Resistencia</span><b style="color:#16a34a">{fmt(res)}</b>{sub(res_txt)}</div></div></div>')
 
 
 def range_bars_html(asset: AssetResult) -> str:
@@ -287,10 +312,13 @@ def range_bars_html(asset: AssetResult) -> str:
         return ""
     return ('<h2>Rangos por marco</h2>'
             f'<div class="bars">{bars}</div>'
-            '<p class="note">Soporte y resistencia: mínimo y máximo de las últimas velas cerradas del marco '
-            '(las que usa la etapa). Sombreado azul: rango típico de la vela en curso. Líneas discontinuas: '
-            'nivel que confirma (verde) e invalida (rojo) la etapa. El punto es el precio actual, del color '
-            'de la etapa.</p>')
+            '<p class="note">Rangos de Power4 (como los semáforos): la etapa, desde cuándo y su rango. En la '
+            'E1 y la E3 los dos bordes son disparadores; en la E4 la resistencia es el disparador a E1 (último '
+            'máximo relevante) y el soporte, el mínimo de la etapa (referencia); en la E2, al revés. Líneas '
+            'discontinuas: el cierre que cambia la etapa (verde hacia arriba, rojo hacia abajo). En el mensual '
+            'la vela es el mes en curso hasta el último cierre diario. Sombreado azul: rango típico de la vela '
+            'en curso. El punto es el precio actual, del color de la etapa. Al lado, la etapa Weinstein para '
+            'comparar.</p>')
 
 
 # ---------------------------------------------------------------- veredicto de pool

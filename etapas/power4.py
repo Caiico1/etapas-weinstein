@@ -294,8 +294,12 @@ def evaluate(df: pd.DataFrame, current: pd.Series | None = None) -> dict | None:
     q = quality(df, hist, live) if st else {"valid": None, "fallos": [], "velas": 0, "cruces": 0}
     up = None if np.isnan(row["up"]) else float(row["up"])
     down = None if np.isnan(row["down"]) else float(row["down"])
+    seg = df.iloc[t0:]
     return {"stage": st, "valid": q["valid"], "fails": q.get("corto", []), "up": up, "down": down,
             "close": float(df["close"].iloc[-1]),
+            # para las barras de rango: desde cuándo está en la etapa, sus extremos y la última vela
+            "since": f"{hist.index[t0]:%Y-%m-%d}", "low": float(seg["low"].min()),
+            "high": float(seg["high"].max()), "date": f"{df.index[-1]:%Y-%m-%d}",
             "reason": reason(st, hist.index[t0], hist["how"].iloc[t0], up, down, q)}
 
 
