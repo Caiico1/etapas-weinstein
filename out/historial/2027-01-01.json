@@ -1,0 +1,142 @@
+{
+  "fecha": "2027-01-01",
+  "activos": {
+    "BTC": {
+      "1M": {
+        "etapa": 4,
+        "transicion": "4→1",
+        "vela": "2026-12-01",
+        "power4": 4,
+        "power4_valida": true,
+        "cierre": 49382.95,
+        "confirma": 40832.87,
+        "invalida": 68860.065
+      },
+      "1w": {
+        "etapa": 1,
+        "transicion": "",
+        "vela": "2026-12-21",
+        "power4": 4,
+        "power4_valida": true,
+        "cierre": 49282.2,
+        "confirma": 106930.565,
+        "invalida": 40832.87
+      },
+      "1d": {
+        "etapa": 4,
+        "transicion": "",
+        "vela": "2026-12-31",
+        "power4": 4,
+        "power4_valida": false,
+        "cierre": 49382.95,
+        "confirma": 42507.0,
+        "invalida": 50704.68
+      }
+    },
+    "ETH": {
+      "1M": {
+        "etapa": 4,
+        "transicion": "4→1",
+        "vela": "2026-12-01",
+        "power4": 4,
+        "power4_valida": false,
+        "cierre": 1599.62,
+        "confirma": 1505.68,
+        "invalida": 2047.899
+      },
+      "1w": {
+        "etapa": 1,
+        "transicion": "",
+        "vela": "2026-12-21",
+        "power4": 4,
+        "power4_valida": false,
+        "cierre": 1578.97,
+        "confirma": 3168.33,
+        "invalida": 1243.2
+      },
+      "1d": {
+        "etapa": 4,
+        "transicion": "",
+        "vela": "2026-12-31",
+        "power4": 1,
+        "power4_valida": null,
+        "cierre": 1599.62,
+        "confirma": 1304.55,
+        "invalida": 1625.73
+      }
+    },
+    "par:ETH/BTC": {
+      "1M": {
+        "etapa": 1,
+        "transicion": "",
+        "vela": "2026-12-01",
+        "power4": 4,
+        "power4_valida": false,
+        "cierre": 0.0324,
+        "confirma": 0.037315,
+        "invalida": 0.02674
+      },
+      "1w": {
+        "etapa": 1,
+        "transicion": "",
+        "vela": "2026-12-21",
+        "power4": 4,
+        "power4_valida": false,
+        "cierre": 0.03204,
+        "confirma": 0.037075,
+        "invalida": 0.02722
+      },
+      "1d": {
+        "etapa": 2,
+        "transicion": "",
+        "vela": "2026-12-31",
+        "power4": 2,
+        "power4_valida": false,
+        "cierre": 0.0324,
+        "confirma": 0.03379,
+        "invalida": 0.03152
+      }
+    },
+    "accion:GLD": {
+      "1M": {
+        "etapa": 3,
+        "transicion": "3→4",
+        "vela": "2026-12-01",
+        "power4": 3,
+        "power4_valida": null,
+        "cierre": 326.8800048828125,
+        "confirma": 256.22998046875,
+        "invalida": 429.4200134277344
+      },
+      "1w": {
+        "etapa": 4,
+        "transicion": "",
+        "vela": "2026-12-21",
+        "power4": 4,
+        "power4_valida": false,
+        "cierre": 332.44000244140625,
+        "confirma": 313.9599914550781,
+        "invalida": 352.9100036621094
+      },
+      "1d": {
+        "etapa": 4,
+        "transicion": "",
+        "vela": "2026-12-31",
+        "power4": 4,
+        "power4_valida": false,
+        "cierre": 326.8800048828125,
+        "confirma": 313.9599914550781,
+        "invalida": 347.27380004882815
+      }
+    }
+  },
+  "posiciones": {
+    "ETH/BTC 0.0265741-0.0297531": "fuera por arriba",
+    "ETH/BTC 0.0241901-0.0313411": "fuera por arriba"
+  },
+  "oportunidades": {
+    "BTC/USDC 5000 todas": "",
+    "ETH/USDC 5000 todas": "",
+    "BTC/ETH 5000 todas": ""
+  }
+}
